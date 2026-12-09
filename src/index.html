@@ -1019,6 +1019,7 @@ function subscribeAll() {
     tasks = snap.docs.map(d => ({ id:d.id, ...d.data() }));
     taskMap = Object.fromEntries(tasks.map(t => [t.id, t]));
     renderTasks();
+    if (Object.values(activeTimers).some(t => t.taskId)) updateTimerBanner(); // keep banner column select in sync
   });
 
   onSnapshot(_fs.doc(db,'settings','app'), snap => {
@@ -1469,6 +1470,7 @@ function updateTimerBanner() {
         <div class="tbr-cats">${cats}</div>
       </div>
       <div class="tbr-elapsed" data-start="${t.startTime}" data-key="${esc(t.key)}" style="color:var(--accent)">00:00</div>
+      ${tbrStatusSelect(t)}
       <button class="tbr-stop" onclick="doStopTimer('${esc(t.key)}')">Stop</button>
     </div>`;
   }).join('');
@@ -1479,6 +1481,16 @@ function updateTimerBanner() {
 
   banner.innerHTML = rows + stopAll;
   tickElapsed(); // update immediately so there's no 1-second blank
+}
+
+// Column switcher for a running task timer, so the task can be moved without finding its card.
+function tbrStatusSelect(t) {
+  const task = t.taskId && taskMap[t.taskId];
+  if (!task) return '';
+  const color = (TASK_STATUSES.find(s => s.id === task.status) || TASK_STATUSES[0]).color;
+  return `<select class="task-status-select" style="flex-shrink:0;padding:6px 8px;font-size:calc(11px * var(--fs,1));color:${color};border-color:color-mix(in srgb, ${color} 45%, transparent)" title="Move to column" onchange="advanceTask('${task.id}',this.value)">
+    ${TASK_STATUSES.map(s => `<option value="${s.id}"${s.id === task.status ? ' selected' : ''}>${s.label}</option>`).join('')}
+  </select>`;
 }
 
 // Clicking a running timer copies its name and scrolls to the card it belongs to.
