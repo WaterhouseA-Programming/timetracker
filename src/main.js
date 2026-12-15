@@ -210,8 +210,6 @@ function createWindow() {
   mainWindow.on('close', e => { if (isQuitting) return; e.preventDefault(); mainWindow.hide(); });
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    // about:blank is the invoice print window (window.open('') + document.write).
-    if (url === 'about:blank' || url === '') return { action: 'allow' };
     if (isTrustedAuthUrl(url)) return { action: 'allow' };
     // Only ever hand http(s) to the OS. Without the scheme check, an injected
     // window.open('ms-msdt:…') would be launched as a local protocol handler.
@@ -533,6 +531,41 @@ ipcMain.handle('export-csv', async (_, rows) => {
   if (!filePath) return false;
   fs.writeFileSync(filePath, rows.join('\n'));
   return true;
+});
+
+// Invoice PDF: renders finished HTML in a hidden, isolated window. The document's
+// own CSP blocks scripts, and the window gets no preload, so it has no app access.
+ipcMain.handle('save-pdf', async (_, { html, footerHtml, fileName }) => {
+  const safeName = String(fileName || 'document').replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').slice(0, 120);
+  const { filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save PDF',
+    defaultPath: path.join(app.getPath('documents'), `${safeName}.pdf`),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (!filePath) return { ok: false };
+
+  const tmp = path.join(app.getPath('temp'), `timetracker-${process.pid}-${Date.now()}.html`);
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  });
+  try {
+    fs.writeFileSync(tmp, html, 'utf8');
+    await win.loadFile(tmp);
+    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
+    const pdf = await win.webContents.printToPDF({
+      pageSize: 'A4', printBackground: true,
+      margins: { top: 0.6, bottom: 0.8, left: 0.63, right: 0.63 }, // inches
+      displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: footerHtml,
+    });
+    fs.writeFileSync(filePath, pdf);
+    return { ok: true, filePath };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally {
+    win.destroy();
+    fs.rmSync(tmp, { force: true });
+  }
 });
 
 // Window controls

@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('api', {
   // ── CSV export ────────────────────────────────────────────────────────────
   exportCsv: (rows)            => ipcRenderer.invoke('export-csv', rows),
 
+  // ── Invoice PDF ───────────────────────────────────────────────────────────
+  savePdf: (doc)               => ipcRenderer.invoke('save-pdf', doc),
+
   // ── Window controls ───────────────────────────────────────────────────────
   minimize: ()                 => ipcRenderer.invoke('window-minimize'),
   close:    ()                 => ipcRenderer.invoke('window-close'),

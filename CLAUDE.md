@@ -23,6 +23,10 @@ When adding a new feature, always update both files and push — the deploy work
 
 The service worker cache version in `tasks-web/sw.js` must be bumped (e.g. `tt-tasks-v7` → `tt-tasks-v8`) whenever `tasks-web/index.html` changes, so users receive the update.
 
+## Branding
+
+The app is intended to be sold to other agencies, so never hard-code Nimble Panda (or any agency) details, colours or logos. Everything on a document comes from the brand profile. `src/invoice-template.js` holds the pure rendering functions used by the settings preview, invoice preview and PDF; `brandRef()` in `src/index.html` is the only place that knows where a profile is stored.
+
 ## Desktop builds & releases
 
 **Releases are fully automatic — never build or publish manually.**
@@ -46,5 +50,6 @@ Just push to master. The CI does the rest.
 - `entries` — time log entries (desktop only)
 - `ideas` — title, notes, status, createdAt
 - `proposals` — title, customerId, customerName, value, notes, status, createdAt
-- `settings/app` — billing settings (desktop only)
+- `settings/app` — rates, contact details, invoice prefix, budget alerts (desktop only)
+- `settings/brand` — logo, colour, font, layout, company/VAT/payment details (desktop only)
 - `invoices` — (desktop only)

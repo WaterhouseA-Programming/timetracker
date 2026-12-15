@@ -348,19 +348,24 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
 .inv-status.paid{color:var(--running)}
 .inv-actions{display:flex;gap:6px;flex-shrink:0}
 
-/* Invoice preview modal */
-#invoice-preview{max-width:620px;width:100%;max-height:85vh;overflow-y:auto}
-.inv-preview-paper{background:#fff;color:#111;border-radius:6px;padding:36px 40px;font-family:'Plus Jakarta Sans',sans-serif;font-size:calc(13px * var(--fs,1));line-height:1.6}
-.inv-preview-paper h1{font-family:'Plus Jakarta Sans',sans-serif;font-size:calc(24px * var(--fs,1));font-weight:800;color:#000;margin-bottom:4px}
-.inv-preview-paper .inv-from{font-size:calc(12px * var(--fs,1));color:#666;margin-bottom:28px}
-.inv-preview-paper .inv-to-block{margin-bottom:28px}
-.inv-preview-paper .inv-to-block .label{font-size:calc(10px * var(--fs,1));text-transform:uppercase;letter-spacing:.1em;color:#999;margin-bottom:4px}
-.inv-preview-paper table{width:100%;border-collapse:collapse;margin-bottom:24px}
-.inv-preview-paper th{text-align:left;font-size:calc(10px * var(--fs,1));text-transform:uppercase;letter-spacing:.08em;color:#999;border-bottom:1px solid #e5e5e5;padding:6px 8px}
-.inv-preview-paper td{padding:10px 8px;border-bottom:1px solid #f0f0f0;font-size:calc(12px * var(--fs,1))}
-.inv-preview-paper td.right{text-align:right}
-.inv-preview-paper .inv-total-row{display:flex;justify-content:flex-end;gap:40px;border-top:2px solid #111;padding-top:14px;font-weight:600}
-.inv-preview-paper .inv-total-amount{font-family:'Plus Jakarta Sans',sans-serif;font-size:calc(20px * var(--fs,1));font-weight:800}
+/* Invoice + brand previews: an A4 page (794px wide) scaled to fit its box */
+.doc-preview{position:relative;overflow:hidden;background:#fff;border:1px solid var(--border);border-radius:6px}
+.doc-preview iframe{display:block;border:0;width:794px;transform-origin:0 0}
+.modal.wide{width:min(720px,94vw);max-height:92vh;overflow-y:auto}
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.field-grid .form-field{margin-bottom:0}
+.field-grid .span2{grid-column:1 / -1}
+.form-field textarea{width:100%;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;font-size:calc(12px * var(--fs,1));outline:none;resize:vertical}
+.form-field textarea:focus{border-color:var(--accent)}
+.form-field input[type=color]{height:calc(36px * var(--fs,1));padding:4px;cursor:pointer}
+.billing-head{font-size:calc(12px * var(--fs,1));font-weight:600;margin:20px 0 10px;padding-top:16px;border-top:1px solid var(--border)}
+#billing-fieldset{border:0;padding:0;margin:0;min-width:0}
+#billing-fieldset:disabled{opacity:.5}
+#billing-status{font-size:calc(11px * var(--fs,1));color:var(--muted2)}
+#billing-status.err{color:var(--red)}
+#billing-logo-img{max-width:160px;max-height:56px;background:#fff;border-radius:4px;padding:6px}
+.inv-line{display:grid;grid-template-columns:1fr 70px 90px 30px;gap:8px;margin-bottom:8px}
+.inv-check{display:flex;align-items:center;gap:8px;font-size:calc(12px * var(--fs,1));margin-bottom:10px;cursor:pointer}
 
 /* ── Responsive ── */
 
@@ -619,39 +624,72 @@ button, input, select, textarea, a, [onclick], .nav-item, .task-act-btn, .task-a
         </div>
       </div>
 
-      <!-- Billing settings -->
+      <!-- Billing + brand settings. data-bill="<store>.<field>" ties each input to Firestore -->
       <div class="settings-card" id="billing-settings-card">
-        <div style="font-size:calc(13px * var(--fs,1));font-weight:700;margin-bottom:14px">Billing Settings</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
-          <div class="form-field" style="margin-bottom:0">
-            <label>Your Name / Business</label>
-            <input type="text" id="billing-name" placeholder="e.g. Jane Smith Ltd" oninput="debounceSaveSettings()" autocorrect="on" autocapitalize="words">
-          </div>
-          <div class="form-field" style="margin-bottom:0">
-            <label>Email</label>
-            <input type="email" id="billing-email" placeholder="jane@example.com" oninput="debounceSaveSettings()">
-          </div>
-          <div class="form-field" style="margin-bottom:0">
-            <label>Default Rate (per hr)</label>
-            <input type="number" id="billing-rate" min="0" step="0.5" placeholder="e.g. 85" oninput="debounceSaveSettings()">
-          </div>
-          <div class="form-field" style="margin-bottom:0">
-            <label>Currency</label>
-            <select id="billing-currency" onchange="debounceSaveSettings()" style="width:100%;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;font-size:calc(12px * var(--fs,1));outline:none">
-              <option value="£">£ GBP</option><option value="$">$ USD</option><option value="€">€ EUR</option>
-            </select>
-          </div>
-          <div class="form-field" style="margin-bottom:0">
-            <label>Invoice Prefix</label>
-            <input type="text" id="billing-prefix" placeholder="INV-" oninput="debounceSaveSettings()">
-          </div>
+        <div class="settings-row" style="margin-bottom:14px">
+          <div><div style="font-size:calc(13px * var(--fs,1));font-weight:700">Billing Settings</div>
+            <div id="billing-status" role="status">Loading…</div></div>
+          <button class="btn btn-ghost" onclick="document.getElementById('brand-file').click()">Load brand file</button>
+          <input type="file" id="brand-file" accept=".json,application/json" style="display:none" onchange="loadBrandFile(this)">
         </div>
-        <div class="form-field" style="margin-bottom:0">
-          <label>Address (shown on invoices)</label>
-          <textarea id="billing-address" rows="3" oninput="debounceSaveSettings()" autocorrect="on" autocapitalize="sentences"
-            style="width:100%;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;font-size:calc(12px * var(--fs,1));outline:none;resize:vertical"
-            placeholder="123 Main St&#10;London, W1A 1AA"></textarea>
-        </div>
+        <fieldset id="billing-fieldset" disabled>
+          <div class="field-grid">
+            <div class="form-field"><label for="billing-name">Your Name / Business</label>
+              <input type="text" id="billing-name" data-bill="app.billingName" placeholder="e.g. Jane Smith Ltd"></div>
+            <div class="form-field"><label for="billing-email">Email</label>
+              <input type="email" id="billing-email" data-bill="app.billingEmail" placeholder="jane@example.com"></div>
+            <div class="form-field"><label for="billing-phone">Phone</label>
+              <input type="text" id="billing-phone" data-bill="brand.phone"></div>
+            <div class="form-field"><label for="billing-website">Website</label>
+              <input type="text" id="billing-website" data-bill="brand.website" placeholder="example.com"></div>
+            <div class="form-field span2"><label for="billing-address">Address (shown on invoices)</label>
+              <textarea id="billing-address" data-bill="app.billingAddress" rows="3" placeholder="123 Main St&#10;London, W1A 1AA"></textarea></div>
+            <div class="form-field"><label for="billing-company-no">Company Number</label>
+              <input type="text" id="billing-company-no" data-bill="brand.companyNumber"></div>
+            <div class="form-field"><label for="billing-registered">Registered In</label>
+              <input type="text" id="billing-registered" data-bill="brand.registeredIn" placeholder="e.g. England &amp; Wales"></div>
+          </div>
+
+          <div class="billing-head">Rates and payment</div>
+          <div class="field-grid">
+            <div class="form-field"><label for="billing-rate">Default Rate (per hr)</label>
+              <input type="number" id="billing-rate" data-bill="app.billingRate" min="0" step="0.5" placeholder="e.g. 85"></div>
+            <div class="form-field"><label for="billing-currency">Currency</label>
+              <select id="billing-currency" data-bill="app.currency">
+                <option value="£">£ GBP</option><option value="$">$ USD</option><option value="€">€ EUR</option>
+              </select></div>
+            <div class="form-field"><label for="billing-prefix">Invoice Prefix</label>
+              <input type="text" id="billing-prefix" data-bill="app.billingPrefix" placeholder="INV-"></div>
+            <div class="form-field"><label for="billing-terms">Payment Terms (days)</label>
+              <input type="number" id="billing-terms" data-bill="brand.paymentTermsDays" min="0" max="365" step="1" placeholder="14"></div>
+            <div class="form-field"><label for="billing-vat-rate">VAT Rate % (0 if not registered)</label>
+              <input type="number" id="billing-vat-rate" data-bill="brand.vatRate" min="0" max="100" step="0.5" placeholder="0"></div>
+            <div class="form-field"><label for="billing-vat-no">VAT Number</label>
+              <input type="text" id="billing-vat-no" data-bill="brand.vatNumber"></div>
+            <div class="form-field span2"><label for="billing-bank">Payment Details (shown on invoices)</label>
+              <textarea id="billing-bank" data-bill="brand.bankDetails" rows="3" placeholder="Account name&#10;Sort code&#10;Account number"></textarea></div>
+            <div class="form-field span2"><label for="billing-note">Note at the End of Invoices</label>
+              <textarea id="billing-note" data-bill="brand.footerNote" rows="2"></textarea></div>
+          </div>
+
+          <div class="billing-head">Invoice design</div>
+          <div class="field-grid">
+            <div class="form-field"><label for="billing-layout">Layout</label>
+              <select id="billing-layout" data-bill="brand.layout"></select></div>
+            <div class="form-field"><label for="billing-font">Font</label>
+              <select id="billing-font" data-bill="brand.font"></select></div>
+            <div class="form-field"><label for="billing-accent">Brand Colour</label>
+              <input type="color" id="billing-accent" data-bill="brand.accent"></div>
+            <div class="form-field"><label>Logo</label>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <img id="billing-logo-img" alt="Current logo" style="display:none">
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('logo-file').click()">Choose image</button>
+                <button type="button" class="btn btn-ghost" id="billing-logo-remove" style="display:none" onclick="saveBilling('brand',{logo:''})">Remove</button>
+                <input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display:none" onchange="uploadLogo(this)">
+              </div></div>
+          </div>
+          <div class="doc-preview" id="brand-preview" style="max-width:520px"></div>
+        </fieldset>
       </div>
 
       <div class="settings-card">
@@ -723,6 +761,10 @@ button, input, select, textarea, a, [onclick], .nav-item, .task-act-btn, .task-a
         crossorigin="anonymous"
         referrerpolicy="no-referrer"></script>
 <script type="module">
+import {
+  FONTS, LAYOUTS, BRAND_DEFAULTS, normaliseBrand, invoiceTotals, round2, addDays,
+  nextInvoiceNumber, invoiceHtml, invoiceFooterHtml, sampleInvoice,
+} from './invoice-template.js';
 
 // ── API shim — graceful fallback when running as a web app (not in Electron) ──
 if (typeof api === 'undefined') {
@@ -745,6 +787,13 @@ if (typeof api === 'undefined') {
       a.href = URL.createObjectURL(blob);
       a.download = `timetracker-${new Date().toISOString().slice(0,10)}.csv`;
       a.click(); return true;
+    },
+    savePdf: async ({ html }) => {
+      const win = window.open('', '_blank');
+      win.document.write(html);
+      win.document.close();
+      win.onload = () => { win.focus(); win.print(); };
+      return { ok: true };
     },
     minimize: () => {}, close: () => {},
     onTrayStopTimer:     () => {},
@@ -858,6 +907,7 @@ let taskMap   = {};   // id -> task object, avoids JSON.stringify in onclick att
 let ideas     = [];
 let proposals = [];
 let settings  = {};
+let brandStore = {};  // settings/brand: how this agency's documents look
 
 // Active timer — purely local, not in Firestore (too volatile)
 let activeTimers = {}; // keyed by `${customerId}:${projectId}` — each: { key, customerId, customerName, projectId, projectName, category, startTime, taskId, taskTitle }
@@ -1026,9 +1076,15 @@ function subscribeAll() {
     if (snap.exists()) {
       settings = snap.data();
       budgetAlerts = settings.budgetAlerts || {};
-      loadBillingSettingsUI();
     }
-  });
+    billingLoaded('app');
+    renderInvoiceList();
+  }, billingLoadFailed);
+
+  onSnapshot(brandRef(), snap => {
+    brandStore = snap.exists() ? snap.data() : {};
+    billingLoaded('brand');
+  }, billingLoadFailed);
 
   subscribeInvoices();
 
@@ -1124,7 +1180,9 @@ async function saveSettings(patch) {
   if (!db) return;
   const { doc, setDoc } = _fs;
   settings = { ...settings, ...patch };
-  await setDoc(doc(db,'settings','app'), settings, { merge: true });
+  // Write only what changed. Sending the whole local copy could blank fields
+  // that had not arrived from Firestore yet.
+  await setDoc(doc(db,'settings','app'), patch, { merge: true });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2865,7 +2923,8 @@ function renderBudgetOverview() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // MODALS
 // ═══════════════════════════════════════════════════════════════════════════════
-function showModal(title, bodyHtml, actions) {
+function showModal(title, bodyHtml, actions, wide) {
+  document.querySelector('#modal .modal').classList.toggle('wide', !!wide);
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').innerHTML    = bodyHtml;
   document.getElementById('modal-actions').innerHTML = actions;
@@ -3079,35 +3138,202 @@ window.openFirebaseHelp = openFirebaseHelp;
 
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// BILLING SETTINGS — save/load from Firestore settings doc
+// BILLING + BRAND SETTINGS
+// settings/app holds rates and contact details; settings/brand holds the look.
 // ═══════════════════════════════════════════════════════════════════════════════
-let _settingsDebounce = null;
-function debounceSaveSettings() {
-  clearTimeout(_settingsDebounce);
-  _settingsDebounce = setTimeout(flushBillingSettings, 800);
-}
-window.debounceSaveSettings = debounceSaveSettings;
+// The one place that knows where a brand profile lives. When the app supports
+// several agencies, point this at the signed-in agency's own document.
+function brandRef() { return _fs.doc(db, 'settings', 'brand'); }
 
-async function flushBillingSettings() {
-  const patch = {
-    billingName:    document.getElementById('billing-name')?.value.trim()   || '',
-    billingEmail:   document.getElementById('billing-email')?.value.trim()  || '',
-    billingAddress: document.getElementById('billing-address')?.value.trim()|| '',
-    billingRate:    parseFloat(document.getElementById('billing-rate')?.value) || 0,
-    billingPrefix:  document.getElementById('billing-prefix')?.value.trim() || 'INV-',
-    currency:       document.getElementById('billing-currency')?.value       || '£',
-  };
-  await saveSettings(patch);
+// Everything invoice-template.js needs, whichever document it is stored in.
+function currentBrand() { return normaliseBrand({ ...settings, ...brandStore }); }
+
+const billingInputs = () => [...document.querySelectorAll('[data-bill]')];
+const _billingReady = { app: false, brand: false };
+let _billingDirty   = {};    // 'store.field' -> value typed but not yet sent
+let _billingTimer   = null;
+let _billingSaveNo  = 0;
+
+function setBillingStatus(text, isError) {
+  const el = document.getElementById('billing-status');
+  el.textContent = text;
+  el.classList.toggle('err', !!isError);
+}
+
+function initBillingSettings() {
+  const fill = (id, opts) => { document.getElementById(id).innerHTML =
+    opts.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join(''); };
+  fill('billing-layout', Object.entries(LAYOUTS));
+  fill('billing-font',   Object.entries(FONTS).map(([k, f]) => [k, f.label]));
+  const card = document.getElementById('billing-settings-card');
+  card.addEventListener('input', e => {
+    const path = e.target.dataset?.bill;
+    if (!path) return;
+    const raw = e.target.value;
+    _billingDirty[path] = e.target.type === 'number' ? (parseFloat(raw) || 0) : raw;
+    setBillingStatus('Saving…');
+    clearTimeout(_billingTimer);
+    _billingTimer = setTimeout(flushBilling, 800);
+    renderBrandPreview();
+  });
+  // Leaving a field or the window saves at once, so closing the app loses nothing.
+  card.addEventListener('focusout', flushBilling);
+  window.addEventListener('beforeunload', flushBilling);
+  new ResizeObserver(fitPreviews).observe(document.getElementById('brand-preview'));
+}
+
+function flushBilling() {
+  clearTimeout(_billingTimer);
+  const patches = {};
+  for (const [path, value] of Object.entries(_billingDirty)) {
+    const [store, key] = path.split('.');
+    (patches[store] ||= {})[key] = typeof value === 'string' ? value.trim() : value;
+  }
+  _billingDirty = {};
+  return Promise.all(Object.entries(patches).map(([store, patch]) => saveBilling(store, patch)));
+}
+
+// setDoc resolves only once the server has accepted the write, so "Saved" is real.
+async function saveBilling(store, patch) {
+  if (!db || !_billingReady.app || !_billingReady.brand) return;
+  const n = ++_billingSaveNo;
+  setBillingStatus('Saving…');
+  const slow = setTimeout(() => {
+    if (n === _billingSaveNo) setBillingStatus('Not saved yet. Check your internet connection.', true);
+  }, 8000);
+  try {
+    if (store === 'app') await saveSettings(patch);
+    else await _fs.setDoc(brandRef(), patch, { merge: true });
+    if (n === _billingSaveNo && !Object.keys(_billingDirty).length) setBillingStatus('All changes saved');
+  } catch (e) {
+    console.error(e);
+    setBillingStatus('Could not save: ' + e.message, true);
+  } finally { clearTimeout(slow); }
+}
+window.saveBilling = saveBilling;
+
+function billingLoaded(store) {
+  const first = !(_billingReady.app && _billingReady.brand);
+  _billingReady[store] = true;
+  if (!_billingReady.app || !_billingReady.brand) return;
+  if (first) {
+    document.getElementById('billing-fieldset').disabled = false;
+    setBillingStatus('Changes save automatically');
+  }
+  loadBillingSettingsUI();
+}
+
+function billingLoadFailed(e) {
+  console.error(e);
+  setBillingStatus('Could not load billing settings: ' + e.message, true);
 }
 
 function loadBillingSettingsUI() {
-  const set = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
-  set('billing-name',    settings.billingName);
-  set('billing-email',   settings.billingEmail);
-  set('billing-address', settings.billingAddress);
-  set('billing-rate',    settings.billingRate);
-  set('billing-prefix',  settings.billingPrefix);
-  set('billing-currency',settings.currency);
+  const stores = { app: settings, brand: { ...BRAND_DEFAULTS, ...brandStore } };
+  for (const el of billingInputs()) {
+    // Never overwrite the field being typed in: the saved copy is trimmed, so
+    // doing so would eat the space in "Nimble Panda" mid-word.
+    if (el === document.activeElement || el.dataset.bill in _billingDirty) continue;
+    const [store, key] = el.dataset.bill.split('.');
+    const val = stores[store][key];
+    el.value = val ?? (el.tagName === 'SELECT' ? el.options[0].value : '');
+  }
+  const { logo } = currentBrand();
+  const img = document.getElementById('billing-logo-img');
+  img.style.display = logo ? '' : 'none';
+  if (logo) img.src = logo; else img.removeAttribute('src');
+  document.getElementById('billing-logo-remove').style.display = logo ? '' : 'none';
+  renderBrandPreview();
+}
+
+// Logos are shrunk before storing: Firestore caps a document at 1 MB.
+async function uploadLogo(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const src = await new Promise((res, rej) => {
+      const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file);
+    });
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const scale = Math.min(1, 800 / img.naturalWidth, 400 / img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width  = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    let logo = c.toDataURL('image/png');
+    if (logo.length > 600000) {
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      logo = c.toDataURL('image/jpeg', 0.9);
+    }
+    await saveBilling('brand', { logo });
+  } catch (e) {
+    console.error(e);
+    setBillingStatus('That image could not be read. Try a PNG or JPG.', true);
+  }
+}
+window.uploadLogo = uploadLogo;
+
+// A brand file is a JSON copy of a profile. Only fields present in it change.
+async function loadBrandFile(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  let raw;
+  try { raw = JSON.parse(await file.text()); } catch {}
+  if (raw?.type !== 'timetracker-brand') {
+    setBillingStatus('That is not a TimeTracker brand file.', true);
+    return;
+  }
+  const clean = normaliseBrand(raw);
+  const patches = { app: {}, brand: {} };
+  for (const key of Object.keys(clean)) {
+    if (key in raw) patches[key.startsWith('billing') ? 'app' : 'brand'][key] = clean[key];
+  }
+  for (const [store, patch] of Object.entries(patches)) {
+    if (Object.keys(patch).length) await saveBilling(store, patch);
+  }
+}
+window.loadBrandFile = loadBrandFile;
+
+// ── Document previews ─────────────────────────────────────────────────────────
+// The sandboxed frame cannot run script, whatever ends up in the HTML.
+function setPreview(box, html) {
+  if (!box) return;
+  let frame = box.querySelector('iframe');
+  if (!frame) {
+    frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', 'allow-same-origin'); // lets us read its height
+    frame.title = 'Invoice preview';
+    frame.onload = fitPreviews;
+    box.append(frame);
+  }
+  frame.srcdoc = html;
+}
+function fitPreviews() {
+  for (const box of document.querySelectorAll('.doc-preview')) {
+    const frame = box.querySelector('iframe');
+    if (!frame || !box.clientWidth) continue;
+    const scale  = box.clientWidth / 794;
+    const height = Math.max(1123, frame.contentDocument?.body?.scrollHeight || 0);
+    frame.style.height    = height + 'px';
+    frame.style.transform = `scale(${scale})`;
+    box.style.height      = Math.ceil(height * scale) + 'px';
+  }
+}
+window.addEventListener('resize', fitPreviews);
+
+function renderBrandPreview() {
+  // Include unsaved typing so the preview follows each keystroke
+  const draft = { ...settings, ...brandStore };
+  for (const [path, value] of Object.entries(_billingDirty)) draft[path.split('.')[1]] = value;
+  setPreview(document.getElementById('brand-preview'),
+    invoiceHtml(sampleInvoice(draft, draft.currency || '£'), draft, { screen: true }));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -3121,13 +3347,7 @@ function subscribeInvoices() {
   onSnapshot(query(collection(db,'invoices'), orderBy('createdAt','desc')), snap => {
     invoices = snap.docs.map(d => ({ id:d.id, ...d.data() }));
     renderInvoiceList();
-  }, () => {
-    // Fallback without ordering if index missing
-    _fs.onSnapshot(_fs.collection(db,'invoices'), snap => {
-      invoices = snap.docs.map(d => ({ id:d.id, ...d.data() })).sort((a,b)=>b.number-a.number);
-      renderInvoiceList();
-    });
-  });
+  }, err => console.error('invoices', err));
 }
 
 function renderInvoiceList() {
@@ -3137,29 +3357,33 @@ function renderInvoiceList() {
     el.innerHTML = '<div class="empty"><div class="icon">🧾</div>No invoices yet. Create one above.</div>';
     return;
   }
-  const sym = settings.currency || '£';
+  const small = 'style="font-size:calc(11px * var(--fs,1));padding:5px 10px"';
   el.innerHTML = invoices.map(inv => `
     <div class="invoice-card">
       <div>
         <div class="inv-num">${esc(inv.number)}</div>
-        <div class="inv-meta">${esc(inv.customerName)} · ${new Date(inv.date).toLocaleDateString()} · ${inv.lineItems?.length||0} project(s)</div>
+        <div class="inv-meta">${esc(inv.customerName)} · ${new Date(inv.date+'T00:00:00').toLocaleDateString()}${inv.dueDate ? ` · due ${new Date(inv.dueDate+'T00:00:00').toLocaleDateString()}` : ''}</div>
       </div>
       <div class="inv-amount">
-        ${sym}${(inv.total||0).toFixed(2)}
-        <span class="inv-status ${inv.status||'draft'}">${inv.status||'draft'}</span>
+        ${esc(inv.currency||'£')}${(inv.total||0).toFixed(2)}
+        <span class="inv-status ${esc(inv.status||'draft')}">${esc(inv.status||'draft')}</span>
       </div>
       <div class="inv-actions">
-        <button class="btn btn-ghost" style="font-size:calc(11px * var(--fs,1));padding:5px 10px" onclick="previewInvoice('${inv.id}')">View</button>
-        ${inv.status==='draft' ? `<button class="btn btn-ghost" style="font-size:calc(11px * var(--fs,1));padding:5px 10px" onclick="markInvoice('${inv.id}','sent')">Mark Sent</button>` : ''}
-        ${inv.status==='sent'  ? `<button class="btn btn-primary" style="font-size:calc(11px * var(--fs,1));padding:5px 10px" onclick="markInvoice('${inv.id}','paid')">Mark Paid</button>` : ''}
-        <button class="btn btn-danger" style="font-size:calc(11px * var(--fs,1));padding:5px 10px" onclick="deleteInvoice('${inv.id}')">✕</button>
+        <button class="btn btn-ghost" ${small} onclick="previewInvoice('${inv.id}')">View</button>
+        ${inv.status==='draft' ? `<button class="btn btn-ghost" ${small} onclick="markInvoice('${inv.id}','sent')">Mark Sent</button>` : ''}
+        ${inv.status==='sent'  ? `<button class="btn btn-primary" ${small} onclick="markInvoice('${inv.id}','paid')">Mark Paid</button>` : ''}
+        <button class="btn btn-danger" ${small} onclick="deleteInvoice('${inv.id}')">✕</button>
       </div>
     </div>`).join('');
 }
 
 async function markInvoice(id, status) {
   const { doc, updateDoc } = _fs;
-  await updateDoc(doc(db,'invoices',id), { status });
+  const patch = { status };
+  // Freeze the details at the point of sending, so later settings changes do not
+  // rewrite an invoice a customer already has. The logo stays shared (it is big).
+  if (status === 'sent') patch.brand = { ...currentBrand(), logo: '' };
+  await updateDoc(doc(db,'invoices',id), patch);
 }
 window.markInvoice = markInvoice;
 
@@ -3171,190 +3395,180 @@ async function deleteInvoice(id) {
 }
 window.deleteInvoice = deleteInvoice;
 
-// ── New Invoice wizard ────────────────────────────────────────────────────────
+// ── New Invoice form ──────────────────────────────────────────────────────────
+// Local calendar date. toISOString() would give the previous day during BST.
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+
 function openNewInvoice() {
   if (!db) { alert('Connect Firebase first.'); return; }
-  const custOpts = customers.map(c =>
-    `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-
-  // Default date range: this month
   const now = new Date();
-  const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
-  const to   = new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().slice(0,10);
-
+  const custOpts = customers.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   showModal('New Invoice',
-    `<div class="form-field">
-       <label>Customer</label>
-       <select id="inv-cust">${custOpts}</select>
+    `<div class="field-grid">
+       <div class="form-field span2"><label for="inv-cust">Customer</label>
+         <select id="inv-cust" onchange="invoiceCustomerChanged()">${custOpts}</select></div>
+       <div class="form-field span2"><label for="inv-address">Customer Address (remembered)</label>
+         <textarea id="inv-address" rows="3"></textarea></div>
+       <div class="form-field"><label for="inv-date">Invoice Date</label>
+         <input type="date" id="inv-date" value="${isoDay(now)}"></div>
+       <div class="form-field"><label for="inv-terms">Payment Terms (days)</label>
+         <input type="number" id="inv-terms" min="0" max="365" step="1" value="${currentBrand().paymentTermsDays}"></div>
      </div>
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-       <div class="form-field" style="margin-bottom:0">
-         <label>From</label>
-         <input type="date" id="inv-from" value="${from}">
-       </div>
-       <div class="form-field" style="margin-bottom:0">
-         <label>To</label>
-         <input type="date" id="inv-to" value="${to}">
-       </div>
+     <label class="inv-check"><input type="checkbox" id="inv-time" onchange="updateInvoiceForm()"> Bill logged time</label>
+     <div class="field-grid" id="inv-period" style="display:none">
+       <div class="form-field"><label for="inv-from">From</label>
+         <input type="date" id="inv-from" onchange="updateInvoiceForm()" value="${isoDay(new Date(now.getFullYear(), now.getMonth(), 1))}"></div>
+       <div class="form-field"><label for="inv-to">To</label>
+         <input type="date" id="inv-to" onchange="updateInvoiceForm()" value="${isoDay(new Date(now.getFullYear(), now.getMonth()+1, 0))}"></div>
+       <div class="span2" id="inv-time-lines" style="font-size:calc(12px * var(--fs,1));color:var(--muted2)"></div>
      </div>
-     <div class="form-field" style="margin-top:14px">
-       <label>Invoice Date</label>
-       <input type="date" id="inv-date" value="${now.toISOString().slice(0,10)}">
-     </div>`,
+     <div class="form-field" style="margin-bottom:0"><label>Fixed-price items: description, quantity, price</label></div>
+     <div id="inv-lines" class="form-field" style="margin-bottom:0" oninput="updateInvoiceForm()"></div>
+     <button class="btn btn-ghost" onclick="addInvoiceLine()">+ Add item</button>
+     <div id="inv-sum" style="text-align:right;font-weight:700;margin-top:12px"></div>
+     <div id="inv-error" role="alert" style="color:var(--red);font-size:calc(12px * var(--fs,1));margin-top:8px"></div>`,
     `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-     <button class="btn btn-primary" onclick="generateInvoice()">Generate</button>`);
+     <button class="btn btn-primary" id="inv-create" onclick="generateInvoice()">Create invoice</button>`, true);
+  addInvoiceLine();
+  invoiceCustomerChanged();
 }
 window.openNewInvoice = openNewInvoice;
 
-async function generateInvoice() {
+window.invoiceCustomerChanged = function() {
+  const c = customers.find(c => c.id === document.getElementById('inv-cust').value);
+  document.getElementById('inv-address').value = c?.billingAddress || '';
+  updateInvoiceForm();
+};
+
+window.addInvoiceLine = function() {
+  const row = document.createElement('div');
+  row.className = 'inv-line';
+  row.innerHTML = `<input type="text" class="l-desc" aria-label="Description">
+    <input type="number" class="l-qty" aria-label="Quantity" min="0" step="any" value="1">
+    <input type="number" class="l-price" aria-label="Price" step="0.01">
+    <button class="del-btn" aria-label="Remove item" onclick="this.parentElement.remove();updateInvoiceForm()">✕</button>`;
+  document.getElementById('inv-lines').append(row);
+};
+
+// Logged time for the chosen customer and period, one line per project.
+function timeLineItems() {
+  if (!document.getElementById('inv-time').checked) return [];
   const custId = document.getElementById('inv-cust').value;
-  const from   = document.getElementById('inv-from').value;
-  const to     = document.getElementById('inv-to').value;
-  const date   = document.getElementById('inv-date').value;
-  if (!custId || !from || !to) return;
-
-  const customer = customers.find(c => c.id === custId);
-  if (!customer) return;
-
-  // Filter entries for this customer + date range
-  const fromTs = new Date(from).getTime();
-  const toTs   = new Date(to + 'T23:59:59').getTime();
-  const custEntries = entries.filter(e =>
-    e.customerId === custId &&
-    e.startTime >= fromTs &&
-    e.startTime <= toTs
-  );
-
-  if (!custEntries.length) {
-    alert('No time entries found for this customer in the selected period.');
-    return;
+  const from = new Date(document.getElementById('inv-from').value + 'T00:00:00').getTime();
+  const to   = new Date(document.getElementById('inv-to').value + 'T23:59:59.999').getTime();
+  const byProject = {};
+  for (const e of entries) {
+    if (e.customerId !== custId || e.startTime < from || e.startTime > to) continue;
+    (byProject[e.projectId] ||= { name: e.projectName, id: e.projectId, secs: 0 }).secs += e.duration;
   }
+  return Object.values(byProject).map(p => {
+    const quantity = round2(p.secs / 3600), rate = getProjectRate(p.id);
+    return { description: p.name, quantity, unit: 'hours', rate, amount: round2(quantity * rate) };
+  }).filter(l => l.quantity > 0);
+}
 
-  // Group by project, sum hours, apply rate
-  const projectMap = {};
-  for (const e of custEntries) {
-    if (!projectMap[e.projectId]) {
-      const proj = customer.projects?.find(p => p.id === e.projectId);
-      projectMap[e.projectId] = {
-        projectName: e.projectName,
-        hours: 0,
-        rate: proj?.rateOverride || settings.billingRate || 0,
-      };
-    }
-    projectMap[e.projectId].hours += e.duration / 3600;
-  }
+function fixedLineItems() {
+  return [...document.querySelectorAll('#inv-lines .inv-line')].map(row => {
+    const quantity = parseFloat(row.querySelector('.l-qty').value) || 0;
+    const rate     = parseFloat(row.querySelector('.l-price').value) || 0;
+    return { description: row.querySelector('.l-desc').value.trim(), quantity, unit: '', rate, amount: round2(quantity * rate) };
+  }).filter(l => l.description || l.rate);
+}
 
-  const lineItems = Object.values(projectMap).map(p => ({
-    projectName: p.projectName,
-    hours:  Math.round(p.hours * 100) / 100,
-    rate:   p.rate,
-    amount: Math.round(p.hours * p.rate * 100) / 100,
-  }));
+function updateInvoiceForm() {
+  document.getElementById('inv-error').textContent = '';
+  const time = timeLineItems();
+  const sym  = settings.currency || '£';
+  const on   = document.getElementById('inv-time').checked;
+  document.getElementById('inv-period').style.display = on ? '' : 'none';
+  document.getElementById('inv-time-lines').innerHTML = time.length
+    ? time.map(l => `${esc(l.description)}: ${l.quantity} hrs at ${esc(sym)}${l.rate.toFixed(2)}`).join('<br>')
+    : 'No time logged for this customer in this period.';
+  const { vatRate } = currentBrand();
+  const t = invoiceTotals([...time, ...fixedLineItems()], vatRate);
+  document.getElementById('inv-sum').textContent =
+    `Total ${sym}${t.total.toFixed(2)}${vatRate ? ` including ${vatRate}% VAT` : ''}`;
+}
+window.updateInvoiceForm = updateInvoiceForm;
 
-  const total    = lineItems.reduce((a, l) => a + l.amount, 0);
-  const prefix   = settings.billingPrefix || 'INV-';
-  const nextNum  = (invoices.length > 0 ? Math.max(...invoices.map(i => parseInt(i.number.replace(/\D/g,''))||0)) + 1 : 1);
-  const number   = `${prefix}${String(nextNum).padStart(3,'0')}`;
+async function generateInvoice() {
+  const fail = msg => { document.getElementById('inv-error').textContent = msg; };
+  const customer = customers.find(c => c.id === document.getElementById('inv-cust').value);
+  const date     = document.getElementById('inv-date').value;
+  const address  = document.getElementById('inv-address').value.trim();
+  const terms    = Math.max(0, parseInt(document.getElementById('inv-terms').value, 10) || 0);
+  const time     = timeLineItems();
+  const fixed    = fixedLineItems();
+  const lineItems = [...time, ...fixed];
+  if (!customer) return fail('Choose a customer.');
+  if (!date) return fail('Choose an invoice date.');
+  if (!lineItems.length) return fail('Add an item, or bill logged time.');
+  if (fixed.some(l => !l.description)) return fail('Every item needs a description.');
+  if (time.some(l => !l.rate)) return fail('Some logged time has no hourly rate. Set a default rate in Settings or a rate on the project.');
 
-  const { collection, addDoc, serverTimestamp } = _fs;
-  const ref = await addDoc(collection(db,'invoices'), {
-    number, date, status: 'draft',
-    customerId: custId, customerName: customer.name,
-    dateFrom: from, dateTo: to,
-    lineItems, total,
-    billingName:    settings.billingName    || '',
-    billingEmail:   settings.billingEmail   || '',
-    billingAddress: settings.billingAddress || '',
+  const { vatRate } = currentBrand();
+  const inv = {
+    number: nextInvoiceNumber(settings.billingPrefix || 'INV-', invoices.map(i => i.number)),
+    date, dueDate: addDays(date, terms), status: 'draft',
+    customerId: customer.id, customerName: customer.name, customerAddress: address,
+    dateFrom: time.length ? document.getElementById('inv-from').value : '',
+    dateTo:   time.length ? document.getElementById('inv-to').value   : '',
     currency: settings.currency || '£',
-    createdAt: serverTimestamp(),
-  });
-
-  closeModal();
-  // Open preview straight away
-  previewInvoice(ref.id, { id: ref.id, number, date, status:'draft',
-    customerId:custId, customerName:customer.name, lineItems, total,
-    billingName:settings.billingName||'', billingEmail:settings.billingEmail||'',
-    billingAddress:settings.billingAddress||'', currency:settings.currency||'£',
-    dateFrom:from, dateTo:to });
+    lineItems, vatRate, ...invoiceTotals(lineItems, vatRate),
+  };
+  const btn = document.getElementById('inv-create');
+  btn.disabled = true;
+  try {
+    const { collection, addDoc, doc, updateDoc, serverTimestamp } = _fs;
+    const ref = await addDoc(collection(db,'invoices'), { ...inv, createdAt: serverTimestamp() });
+    if (address !== (customer.billingAddress || '')) {
+      await updateDoc(doc(db,'customers',customer.id), { billingAddress: address });
+    }
+    previewInvoice(ref.id, { id: ref.id, ...inv });
+  } catch (e) {
+    console.error(e);
+    btn.disabled = false;
+    fail('Could not create the invoice: ' + e.message);
+  }
 }
 window.generateInvoice = generateInvoice;
 
-// ── Preview modal ─────────────────────────────────────────────────────────────
+// ── Preview and PDF ───────────────────────────────────────────────────────────
+// Drafts follow the current settings; sent invoices keep the details they went out with.
+function brandForInvoice(inv) {
+  const now = currentBrand();
+  return inv.brand ? { ...inv.brand, logo: now.logo } : now;
+}
+
 function previewInvoice(id, invData) {
   const inv = invData || invoices.find(i => i.id === id);
   if (!inv) return;
-  const sym = inv.currency || '£';
-
-  const lineRows = (inv.lineItems||[]).map(l => `
-    <tr>
-      <td>${esc(l.projectName)}</td>
-      <td class="right">${l.hours.toFixed(2)}</td>
-      <td class="right">${sym}${(l.rate||0).toFixed(2)}</td>
-      <td class="right"><b>${sym}${(l.amount||0).toFixed(2)}</b></td>
-    </tr>`).join('');
-
-  const addrLines = (inv.billingAddress||'').split('\n').map(l => esc(l)).join('<br>');
-
-  const paperHtml = `
-    <div class="inv-preview-paper" id="inv-print-area">
-      <h1>INVOICE</h1>
-      <div class="inv-from">${esc(inv.billingName||'')}<br>${esc(inv.billingEmail||'')}<br>${addrLines||''}</div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:28px">
-        <div class="inv-to-block">
-          <div class="label">Bill To</div>
-          <div style="font-size:calc(14px * var(--fs,1));font-weight:600">${esc(inv.customerName)}</div>
-        </div>
-        <div style="text-align:right">
-          <div class="label">Invoice Number</div>
-          <div style="font-size:calc(14px * var(--fs,1));font-weight:600;margin-bottom:8px">${esc(inv.number)}</div>
-          <div class="label">Invoice Date</div>
-          <div style="font-size:calc(13px * var(--fs,1))">${new Date(inv.date).toLocaleDateString()}</div>
-          <div class="label" style="margin-top:6px">Period</div>
-          <div style="font-size:calc(12px * var(--fs,1))">${new Date(inv.dateFrom).toLocaleDateString()} – ${new Date(inv.dateTo).toLocaleDateString()}</div>
-        </div>
-      </div>
-      <table>
-        <thead><tr><th>Project</th><th class="right">Hours</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
-        <tbody>${lineRows}</tbody>
-      </table>
-      <div class="inv-total-row">
-        <span>Total</span>
-        <span class="inv-total-amount">${sym}${(inv.total||0).toFixed(2)}</span>
-      </div>
-    </div>`;
-
+  _modalArgs = { inv };
   showModal(inv.number,
-    `<div id="invoice-preview">${paperHtml}</div>`,
+    `<div class="doc-preview" id="invoice-preview"></div>
+     <div id="inv-pdf-status" role="status" style="font-size:calc(12px * var(--fs,1));margin-top:10px"></div>`,
     `<button class="btn btn-ghost" onclick="closeModal()">Close</button>
-     <button class="btn btn-primary" onclick="printInvoice()">↓ Print / Save PDF</button>`);
+     <button class="btn btn-primary" onclick="saveInvoicePdf(this)">Save PDF</button>`, true);
+  setPreview(document.getElementById('invoice-preview'), invoiceHtml(inv, brandForInvoice(inv), { screen: true }));
 }
 window.previewInvoice = previewInvoice;
 
-function printInvoice() {
-  const area = document.getElementById('inv-print-area');
-  if (!area) return;
-  const win = window.open('','_blank');
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-    <style>
-      *{box-sizing:border-box;margin:0;padding:0}
-      body{font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;line-height:1.6;padding:40px;color:#111;max-width:680px;margin:0 auto}
-      h1{font-family:'Plus Jakarta Sans',sans-serif;font-size:28px;font-weight:800;margin-bottom:4px}
-      .inv-from{font-size:12px;color:#666;margin-bottom:28px}
-      .label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:#999;margin-bottom:3px}
-      table{width:100%;border-collapse:collapse;margin-bottom:24px}
-      th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#999;border-bottom:1px solid #e5e5e5;padding:6px 8px}
-      td{padding:10px 8px;border-bottom:1px solid #f0f0f0;font-size:12px}
-      .right{text-align:right}
-      .inv-total-row{display:flex;justify-content:flex-end;gap:40px;border-top:2px solid #111;padding-top:14px;font-weight:600;font-size:14px}
-      .inv-total-amount{font-family:'Plus Jakarta Sans',sans-serif;font-size:22px;font-weight:800}
-      @media print{body{padding:0}}
-    </style>
-    </head><body>${area.innerHTML}</body></html>`);
-  win.document.close();
-  win.onload = () => { win.focus(); win.print(); };
+async function saveInvoicePdf(btn) {
+  const { inv } = _modalArgs;
+  const brand  = brandForInvoice(inv);
+  const status = document.getElementById('inv-pdf-status');
+  btn.disabled = true;
+  try {
+    const r = await api.savePdf({
+      html: invoiceHtml(inv, brand), footerHtml: invoiceFooterHtml(brand),
+      fileName: `${inv.number} ${inv.customerName}`,
+    });
+    status.textContent = r.ok ? (r.filePath ? `Saved to ${r.filePath}` : '') : (r.error ? 'Could not save the PDF: ' + r.error : '');
+  } catch (e) {
+    status.textContent = 'Could not save the PDF: ' + e.message;
+  } finally { btn.disabled = false; }
 }
-window.printInvoice = printInvoice;
+window.saveInvoicePdf = saveInvoicePdf;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TOAST
@@ -3426,7 +3640,7 @@ async function boot() {
   const tog = document.getElementById('auto-start-toggle');
   if (tog) tog.checked = on;
 
-  loadBillingSettingsUI();
+  initBillingSettings();
 
   // Try to reconnect Firebase — check AppData first (survives reinstalls), then localStorage
   const savedNative = await api.getFbConfig?.();
