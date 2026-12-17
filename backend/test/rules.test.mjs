@@ -221,7 +221,17 @@ describe('time entries', () => {
 });
 
 describe('invoice numbers', () => {
-  const issue = (db, org, id) => runTransaction(db, async tx => {
+  // When two people invoice at once, the rules reject the slower one's stale
+  // number with permission-denied, which the SDK does not retry by itself. The
+  // apps must retry like this too.
+  const issue = async (db, org, id, tries = 5) => {
+    try { return await issueOnce(db, org, id); }
+    catch (e) {
+      if (e.code !== 'permission-denied' || tries <= 1) throw e;
+      return issue(db, org, id, tries - 1);
+    }
+  };
+  const issueOnce = (db, org, id) => runTransaction(db, async tx => {
     const counter = at(db, org, 'counters', 'invoices');
     const seq = ((await tx.get(counter)).data()?.last || 0) + 1;
     tx.set(counter, { last: seq, invoiceId: id });
@@ -231,6 +241,8 @@ describe('invoice numbers', () => {
   test('two admins invoicing at once get different numbers', async () => {
     const seqs = await Promise.all([issue(user('a-owner'), 'a', 'i1'), issue(user('a-admin'), 'a', 'i2')]);
     assert.deepEqual(seqs.sort(), [2, 3]);
+    const saved = await getDocs(collection(user('a-owner'), 'orgs', 'a', 'invoices'));
+    assert.deepEqual(saved.docs.map(d => d.data().seq).sort(), [1, 2, 3]);
   });
   test('the first ever invoice works', async () => {
     await seed(async db => { await deleteDoc(at(db, 'a', 'counters', 'invoices')); await deleteDoc(at(db, 'a', 'invoices', 'x')); });
