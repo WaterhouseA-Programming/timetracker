@@ -1,0 +1,167 @@
+rules_version = '2';
+
+// Multi-agency rules for the NEW Firebase project. The root firestore.rules is
+// still the policy for the current single-business project: do not publish this
+// file there, it would lock the live apps out.
+//
+// Every agency's data sits under orgs/{orgId}. Access comes only from the
+// caller's membership document at orgs/{orgId}/members/{uid}, which clients can
+// never write. The invite Worker manages orgs, members and users through a
+// service account, which bypasses these rules.
+//
+// Each request costs one billed read for the membership check, plus one for the
+// agency's status on writes. Both count towards the free daily quota.
+//
+// New collection? Add a match block here AND a fixture in test/rules.test.mjs.
+// The suite fails if the two lists differ.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Unverified addresses get nothing, so nobody can use an email they don't own.
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /orgs/{orgId} {
+
+      // ── Who is asking ────────────────────────────────────────────────────
+      // A missing membership document makes get() fail, which denies.
+      function role() {
+        return get(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)).data.role;
+      }
+      function isMember() {
+        return signedIn() && role() in ['owner', 'admin', 'member'];
+      }
+      function isAdmin() {
+        return signedIn() && role() in ['owner', 'admin'];
+      }
+
+      // ── Is the agency paid up ────────────────────────────────────────────
+      // Lapsed agencies and expired trials can still read everything.
+      function orgOpen() {
+        let org = get(/databases/$(database)/documents/orgs/$(orgId)).data;
+        return org.status == 'active'
+          || (org.status == 'trial' && request.time < org.trialEndsAt);
+      }
+      function memberCanWrite() { return isMember() && orgOpen(); }
+      function adminCanWrite()  { return isAdmin() && orgOpen(); }
+
+      // ── The agency itself ────────────────────────────────────────────────
+      // Plan, status and seats are set by the Worker only.
+      allow get: if isMember();
+      allow update: if adminCanWrite()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120;
+      allow list, create, delete: if false;
+
+      match /members/{uid} {
+        allow read: if isMember();
+        allow write: if false;
+      }
+
+      // ── Shared work ──────────────────────────────────────────────────────
+      // Rules cannot hide one field of a document, so anything members must not
+      // see lives in customerBilling / projectBilling and is refused here.
+      match /customers/{id} {
+        allow read: if isMember();
+        allow create: if memberCanWrite() && noBilling(request.resource.data);
+        allow update: if adminCanWrite() && noBilling(request.resource.data);
+        allow delete: if adminCanWrite();
+      }
+      match /projects/{id} {
+        allow read: if isMember();
+        // Members can add a project, but only admins set its hours budget.
+        allow create: if memberCanWrite()
+          && noBilling(request.resource.data)
+          && (request.resource.data.get('budgetHours', null) == null || isAdmin());
+        allow update: if adminCanWrite() && noBilling(request.resource.data);
+        allow delete: if adminCanWrite();
+      }
+      function noBilling(data) {
+        return !data.keys().hasAny(['rateOverride', 'billingAddress']);
+      }
+
+      match /tasks/{id}     { allow read: if isMember(); allow write: if memberCanWrite(); }
+      match /ideas/{id}     { allow read: if isMember(); allow write: if memberCanWrite(); }
+      match /proposals/{id} { allow read: if isMember(); allow write: if memberCanWrite(); }
+
+      // Whether the 80% / 100% hours alert has fired for a project. Any member's
+      // timer can trip it, so it cannot live in the admin-only settings.
+      match /budgetAlerts/{projectId} {
+        allow read: if isMember();
+        allow write: if memberCanWrite();
+      }
+
+      // Time is always logged as yourself. Admins can correct or remove other
+      // people's entries but cannot reassign them.
+      match /entries/{id} {
+        allow read: if isMember();
+        allow create: if memberCanWrite()
+          && request.resource.data.userId == request.auth.uid
+          && validEntry(request.resource.data);
+        allow update: if memberCanWrite()
+          && (resource.data.userId == request.auth.uid || isAdmin())
+          && request.resource.data.userId == resource.data.userId
+          && validEntry(request.resource.data);
+        allow delete: if memberCanWrite()
+          && (resource.data.userId == request.auth.uid || isAdmin());
+      }
+      function validEntry(data) {
+        return data.duration is number && data.duration >= 0
+          && data.startTime is number && data.endTime is number;
+      }
+
+      // ── Money: owners and admins only ────────────────────────────────────
+      match /customerBilling/{customerId} { allow read: if isAdmin(); allow write: if adminCanWrite(); }
+      match /projectBilling/{projectId}   { allow read: if isAdmin(); allow write: if adminCanWrite(); }
+      match /settings/{id} {
+        allow read: if isAdmin();
+        allow write: if adminCanWrite() && id in ['app', 'brand'];
+      }
+
+      // Invoice numbers come from counters/invoices: { last, invoiceId }. The
+      // counter and the invoice must be written in one transaction, and the
+      // counter only goes up, so two people can never issue the same number.
+      match /counters/{id} {
+        allow read: if isAdmin();
+        allow create: if adminCanWrite() && id == 'invoices' && validCounter(request.resource.data);
+        allow update: if adminCanWrite() && validCounter(request.resource.data)
+          && request.resource.data.last > resource.data.last;
+        allow delete: if false;
+      }
+      function validCounter(data) {
+        return data.keys().hasOnly(['last', 'invoiceId'])
+          && data.last is int && data.last > 0
+          && data.invoiceId is string;
+      }
+      match /invoices/{id} {
+        allow read: if isAdmin();
+        allow create: if adminCanWrite() && claimedNumber(id, request.resource.data.seq);
+        allow update: if adminCanWrite()
+          && request.resource.data.seq == resource.data.seq
+          && request.resource.data.number == resource.data.number;
+        allow delete: if adminCanWrite();
+      }
+      function claimedNumber(invoiceId, seq) {
+        let path = /databases/$(database)/documents/orgs/$(orgId)/counters/invoices;
+        let after = getAfter(path).data;
+        return after.last == seq && after.invoiceId == invoiceId
+          && (!exists(path) || get(path).data.last < seq);
+      }
+    }
+
+    // Anything not named above is denied, including collection-group queries,
+    // which would otherwise reach across agencies.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
