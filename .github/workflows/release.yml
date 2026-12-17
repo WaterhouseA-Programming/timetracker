@@ -7,9 +7,6 @@ on:
       # Prevent infinite loop: when this workflow commits latest.yml to
       # tasks-web/updates/, that push must NOT re-trigger another release build.
       - 'tasks-web/**'
-      # Rules and tests only, nothing that ships in the desktop app.
-      - 'backend/**'
-      - '.github/workflows/backend-rules.yml'
 
 permissions:
   contents: write
