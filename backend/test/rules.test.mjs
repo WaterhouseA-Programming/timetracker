@@ -1,5 +1,5 @@
 // Proves one agency can never reach another's data, and that roles hold inside
-// an agency. Runs against the local Firestore emulator: `npm test` (needs Java 21).
+// an agency. Runs against the local Firestore emulator: `npm test` (needs Java 25).
 // The demo- project id means the emulator cannot contact a real project.
 import { test, before, beforeEach, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
