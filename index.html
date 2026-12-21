@@ -1799,6 +1799,17 @@ document.addEventListener('keydown', e => {
   }
 });
 
+// Enter in a modal's text field = click its Add/Save button.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  const t = e.target;
+  if (t.tagName !== 'INPUT' || t.type === 'search' || t.type === 'checkbox' || t.type === 'radio' || t.hasAttribute('onkeydown')) return;
+  const btn = t.closest('.modal')?.querySelector('.modal-actions .btn-primary');
+  if (!btn || !/^(\+\s*)?(Add|Save)\b/i.test(btn.textContent.trim())) return;
+  e.preventDefault();
+  btn.click();
+});
+
 // ── Notification pause ──────────────────────────────────────────────────────
 let notifPausedUntil = Number(localStorage.getItem('tt_notif_paused_until') || 0);
 function notificationsPaused() { return Date.now() < notifPausedUntil; }
