@@ -690,6 +690,7 @@ main{padding:14px 14px 96px;max-width:900px;margin:0 auto}
         <option value="exploring">Exploring</option>
         <option value="building">Building</option>
         <option value="done">Done</option>
+        <option value="abandoned">Abandoned</option>
       </select>
     </div>
     <div class="modal-actions">
@@ -2022,7 +2023,10 @@ const IDEA_STATUSES = [
   { id:'exploring', label:'Exploring', color:'var(--p-gold)'   },
   { id:'building',  label:'Building',  color:'var(--p-teal)'   },
   { id:'done',      label:'Done',      color:'var(--p-grey)'   },
+  { id:'abandoned', label:'Abandoned', color:'var(--p-red)', noCycle:true },
 ];
+// "→ Next" steps through these; Abandoned is set from Edit and Next brings it back to Idea.
+const IDEA_CYCLE = IDEA_STATUSES.filter(s => !s.noCycle);
 
 function renderIdeas() {
   const el = document.getElementById('ideas-list');
@@ -2167,8 +2171,8 @@ window.doConvertIdea = async function(cid, pid) {
 };
 
 window.cycleIdeaStatus = async function(id, current) {
-  const idx  = IDEA_STATUSES.findIndex(s=>s.id===current);
-  const next = IDEA_STATUSES[(idx+1) % IDEA_STATUSES.length].id;
+  const idx  = IDEA_CYCLE.findIndex(s=>s.id===current);
+  const next = IDEA_CYCLE[(idx+1) % IDEA_CYCLE.length].id;
   await updateDoc(doc(db,'ideas',id), { status: next });
 };
 
