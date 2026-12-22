@@ -2,19 +2,23 @@
  * claude-capacity.js — sidebar panel data: the effort level to put Claude on.
  * Max while plenty of this week's allowance is on course to go unused, else Medium.
  *
- * Desktop only, unlike most features: it reads a file the Claude app keeps on
- * this PC, which the PWA cannot reach. plan-usage-history.json has the percent of
- * the week used ("sd"); Claude adds a reading when it starts, then now and again.
+ * Desktop only, unlike most features: it reads files on this PC, which the PWA
+ * cannot reach. There are two, and the newer reading wins:
  *
- * The file does not hold the reset time, so settings.json needs one known weekly reset:
- *   "claudeWeeklyReset": "2026-01-06T09:00:00Z"
- * Without it, or with no reading for a week (no Claude on the PC, or no
+ * 1. ~/.claude/timetracker/usage.json, saved after every Claude reply by the add-on
+ *    in claude-addon/. This is what keeps the panel current.
+ * 2. The Claude app's own plan-usage-history.json, for when the add-on is not
+ *    installed. It has the percent of the week used ("sd"), but can go a day without
+ *    a new reading, and Claude does not document it. It does not hold the reset
+ *    time, so settings.json needs one known weekly reset:
+ *      "claudeWeeklyReset": "2026-01-06T09:00:00Z"
+ *
+ * With neither, or with no reading for a week (no Claude on the PC, or no
  * subscription), the panel stays hidden.
- *
- * Claude does not document the file. If it cannot be read, the advice is Medium.
  */
 
 const fs   = require('fs/promises');
+const os   = require('os');
 const path = require('path');
 
 const USAGE_FILE = 'plan-usage-history.json';
@@ -45,7 +49,7 @@ function clock(t, now) {
   return { day: at.toLocaleDateString([], { weekday: 'short' }), time };
 }
 
-function advise({ used, takenAt, resetMoved }, knownReset, now) {
+function advise({ used, takenAt, knownReset, resetMoved }, now) {
   const reset  = clock(nextReset(knownReset, now), now);
   const advice = {
     effort: 'Medium', left: null, detail: 'No reading yet this week',
@@ -62,7 +66,13 @@ function advise({ used, takenAt, resetMoved }, knownReset, now) {
   return advice;
 }
 
-// The latest weekly reading, or null if there is none.
+async function addonReading() {
+  const file = path.join(os.homedir(), '.claude', 'timetracker', 'usage.json');
+  const { used, takenAt, resetsAt } = JSON.parse(await fs.readFile(file, 'utf8'));
+  return { used, takenAt, knownReset: Date.parse(resetsAt) };
+}
+
+// The latest weekly reading in the Claude app's file, or null if there is none.
 function parseUsage(json, knownReset) {
   const { samples } = JSON.parse(json);
   const account = samples.at(-1)?.org;
@@ -71,7 +81,7 @@ function parseUsage(json, knownReset) {
     if (org !== account || typeof u.sd !== 'number') continue;
     // Usage only falls at a reset, so a fall at any other time means it has moved.
     const resetMoved = last && u.sd < last.used ? nextReset(knownReset, last.takenAt) > t : !!last?.resetMoved;
-    last = { used: u.sd, takenAt: t, resetMoved };
+    last = { used: u.sd, takenAt: t, knownReset, resetMoved };
   }
   return last;
 }
@@ -87,19 +97,21 @@ async function findUsageFile() {
   return files.filter(f => f.savedAt).sort((a, b) => b.savedAt - a.savedAt)[0]?.file;
 }
 
+async function appReading(weeklyReset) {
+  const knownReset = Date.parse(weeklyReset);
+  const file = !Number.isNaN(knownReset) && await findUsageFile();
+  return file ? parseUsage(await fs.readFile(file, 'utf8'), knownReset) : null;
+}
+
 // Resolves to null when the panel should stay hidden.
 async function claudeCapacity(weeklyReset, now = Date.now()) {
-  const knownReset = Date.parse(weeklyReset);
-  if (Number.isNaN(knownReset)) return null;
-  const file = await findUsageFile();
-  if (!file) return null;
-  try {
-    const usage = parseUsage(await fs.readFile(file, 'utf8'), knownReset);
-    return usage && now - usage.takenAt < WEEK ? advise(usage, knownReset, now) : null;
-  } catch (e) {
-    console.warn('Claude capacity:', e.message);
+  const [addon, app] = await Promise.allSettled([addonReading(), appReading(weeklyReset)]);
+  const usage = [addon.value, app.value].filter(Boolean).sort((a, b) => b.takenAt - a.takenAt)[0];
+  if (!usage && app.reason) {
+    console.warn('Claude capacity:', app.reason.message);
     return { effort: 'Medium', left: null, detail: "Can't read Claude's figures", reset: '' };
   }
+  return usage && now - usage.takenAt < WEEK ? advise(usage, now) : null;
 }
 
 module.exports = { claudeCapacity, advise, parseUsage };

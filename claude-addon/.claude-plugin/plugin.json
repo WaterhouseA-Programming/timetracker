@@ -1,0 +1,5 @@
+{
+  "name": "timetracker-usage",
+  "version": "1.0.0",
+  "description": "Tells TimeTracker how much of this week's Claude allowance is used, after every reply"
+}
