@@ -77,12 +77,12 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
 .nav-section{font-size:calc(9px * var(--fs,1));letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:16px 18px 4px;margin-top:4px}
 #main{flex:1;overflow:hidden;display:flex;flex-direction:column}
 
-/* ── Claude capacity (foot of the sidebar) — fills with colour only when it is time for Max ── */
+/* ── Claude capacity (foot of the sidebar) — fills with colour when the advice is Max ── */
 #claude-capacity{margin:auto 10px 10px;padding:10px 12px;min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--muted2);font-size:calc(11px * var(--fs,1));line-height:1.5}
-#claude-capacity[data-mood="go"]{background:var(--running);border-color:var(--running);color:var(--on-accent)}
+#claude-capacity[data-effort="Max"]{background:var(--running);border-color:var(--running);color:var(--on-accent)}
 .cc-label{font-size:calc(9px * var(--fs,1));letter-spacing:.12em;text-transform:uppercase}
-#cc-headline{font-size:calc(17px * var(--fs,1));font-weight:700;line-height:1.3;color:var(--text)}
-#claude-capacity[data-mood="go"] #cc-headline{color:inherit}
+#cc-effort{font-size:calc(17px * var(--fs,1));font-weight:700;line-height:1.3;color:var(--text)}
+#claude-capacity[data-effort="Max"] #cc-effort{color:inherit}
 .cc-bar{height:4px;margin:7px 0;border-radius:2px;background:color-mix(in srgb,currentColor 25%,transparent)}
 #cc-fill{height:100%;border-radius:2px;background:currentColor}
 
@@ -466,12 +466,11 @@ button, input, select, textarea, a, [onclick], .nav-item, .task-act-btn, .task-a
     <div class="nav-item" data-page="proposals"        data-icon="📋" onclick="showPage('proposals',this)"><span class="nav-label">Opportunities</span></div>
     <div class="nav-item" data-page="settings"         data-icon="⚙" onclick="showPage('settings',this)"><span class="nav-label">Settings</span></div>
     <div id="claude-capacity" hidden>
-      <div class="cc-label">Claude this week</div>
-      <div id="cc-headline"></div>
+      <div class="cc-label">Put Claude on</div>
+      <div id="cc-effort"></div>
       <div id="cc-detail"></div>
       <div class="cc-bar"><div id="cc-fill"></div></div>
       <div id="cc-reset"></div>
-      <div id="cc-session"></div>
     </div>
   </nav>
 
@@ -3628,10 +3627,10 @@ async function renderClaudeCapacity() {
   const c  = await api.getClaudeCapacity?.();
   el.hidden = !c;
   if (!c) return;
-  el.dataset.mood  = c.mood;
-  el.dataset.short = c.left === null ? '?' : `${Math.round(c.left)}%`; // all the narrow sidebar has room for
-  el.title = [c.headline, c.detail, c.reset, c.session].filter(Boolean).join('\n');
-  for (const part of ['headline', 'detail', 'reset', 'session'])
+  el.dataset.effort = c.effort;
+  el.dataset.short  = c.effort.slice(0, 3); // "Max" or "Med": all the narrow sidebar has room for
+  el.title = [`Put Claude on ${c.effort}`, c.detail, c.reset].filter(Boolean).join('\n');
+  for (const part of ['effort', 'detail', 'reset'])
     document.getElementById(`cc-${part}`).textContent = c[part];
   document.getElementById('cc-fill').style.width = `${c.left ?? 0}%`;
 }
