@@ -1,8 +1,8 @@
-version: 1.0.96
+version: 1.0.97
 files:
-  - url: https://github.com/WaterhouseA-Programming/timetracker/releases/download/v1.0.96/TimeTracker-Setup-1.0.96.exe
-    sha512: CGSy+r9ou8q+ZpqWairccs50MugUUco5gKMPAHgA1hLHVQMkY9hwawQ69BqN+wOkgf3JgFw/L3nEhFh58MTfDg==
-    size: 113408508
-path: https://github.com/WaterhouseA-Programming/timetracker/releases/download/v1.0.96/TimeTracker-Setup-1.0.96.exe
-sha512: CGSy+r9ou8q+ZpqWairccs50MugUUco5gKMPAHgA1hLHVQMkY9hwawQ69BqN+wOkgf3JgFw/L3nEhFh58MTfDg==
-releaseDate: '2026-12-22T11:56:42.435Z'
+  - url: https://github.com/WaterhouseA-Programming/timetracker/releases/download/v1.0.97/TimeTracker-Setup-1.0.97.exe
+    sha512: 5qBz3blOeYsIYvIuYIcK9VZn3FZfrqanyV69QieeOSWykprtk08AujKuGMltRh7/UlCrERmsBuaouiyhPUq0rw==
+    size: 113408677
+path: https://github.com/WaterhouseA-Programming/timetracker/releases/download/v1.0.97/TimeTracker-Setup-1.0.97.exe
+sha512: 5qBz3blOeYsIYvIuYIcK9VZn3FZfrqanyV69QieeOSWykprtk08AujKuGMltRh7/UlCrERmsBuaouiyhPUq0rw==
+releaseDate: '2026-12-22T12:06:32.860Z'
