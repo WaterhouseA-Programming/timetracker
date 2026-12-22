@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('api', {
   setNotificationsPaused: (until) => ipcRenderer.invoke('set-notifications-paused', until),
   getNotificationsPaused: ()      => ipcRenderer.invoke('get-notifications-paused'),
 
+  // ── Claude capacity (null when there is nothing to show) ──────────────────
+  getClaudeCapacity: ()        => ipcRenderer.invoke('get-claude-capacity'),
+
   // ── CSV export ────────────────────────────────────────────────────────────
   exportCsv: (rows)            => ipcRenderer.invoke('export-csv', rows),
 

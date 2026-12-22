@@ -9,6 +9,7 @@
  *   • Auto-start      (Windows registry via loginItemSettings)
  *   • Native notifications  (budget alerts)
  *   • CSV export dialog
+ *   • Claude capacity panel data (reads the Claude app's local files)
  *
  * All data (customers, projects, entries, tasks, settings) now lives in
  * Firebase Firestore.  The renderer manages Firestore directly.
@@ -27,6 +28,7 @@ const path = require('path');
 const fs   = require('fs');
 const os   = require('os');
 const { pathToFileURL } = require('url');
+const { claudeCapacity } = require('./claude-capacity');
 
 // ─── app:// scheme ────────────────────────────────────────────────────────────
 // The renderer used to load over file://, which Chromium treats as an opaque
@@ -520,6 +522,9 @@ ipcMain.handle('set-notifications-paused', (_, until) => {
   return notificationsPausedUntil;
 });
 ipcMain.handle('get-notifications-paused', () => notificationsPausedUntil);
+
+// Claude capacity panel: null hides it (see claude-capacity.js)
+ipcMain.handle('get-claude-capacity', () => claudeCapacity(loadSettings().claudeWeeklyReset));
 
 // CSV export (needs native dialog + fs access)
 ipcMain.handle('export-csv', async (_, rows) => {
