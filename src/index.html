@@ -3632,7 +3632,7 @@ async function renderClaudeCapacity() {
   el.title = [`Put Claude on ${c.effort}`, c.detail, c.reset].filter(Boolean).join('\n');
   for (const part of ['effort', 'detail', 'reset'])
     document.getElementById(`cc-${part}`).textContent = c[part];
-  document.getElementById('cc-fill').style.width = `${c.left ?? 0}%`;
+  document.getElementById('cc-fill').style.width = `${c.used ?? 0}%`;
 }
 setInterval(() => { if (!document.hidden) renderClaudeCapacity(); }, 30_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderClaudeCapacity(); });

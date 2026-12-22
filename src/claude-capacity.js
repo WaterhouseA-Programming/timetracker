@@ -52,15 +52,16 @@ function clock(t, now) {
 function advise({ used, takenAt, knownReset, resetMoved }, now) {
   const reset  = clock(nextReset(knownReset, now), now);
   const advice = {
-    effort: 'Medium', left: null, detail: 'No reading yet this week',
+    effort: 'Medium', used: null, detail: 'No reading yet this week',
     reset: resetMoved ? 'Reset time has changed' : `Resets ${reset.day} ${reset.time}`,
   };
   const weekEnds = nextReset(knownReset, takenAt);
   if (weekEnds <= now) return advice;
 
   const taken = clock(takenAt, now);
-  advice.left   = Math.max(0, 100 - used);
-  advice.detail = `${Math.round(advice.left)}% left, as of ${taken.day === 'today' ? '' : taken.day + ' '}${taken.time}`;
+  // Used, not left, so the bar fills up the same way as Claude's own.
+  advice.used   = Math.min(100, used);
+  advice.detail = `${Math.round(advice.used)}% used, as of ${taken.day === 'today' ? '' : taken.day + ' '}${taken.time}`;
   // The pace means nothing if the week does not end when we think it does.
   if (!resetMoved && spare(used, takenAt, weekEnds) >= SPARE_WORTH_USING) advice.effort = 'Max';
   return advice;
@@ -109,7 +110,7 @@ async function claudeCapacity(weeklyReset, now = Date.now()) {
   const usage = [addon.value, app.value].filter(Boolean).sort((a, b) => b.takenAt - a.takenAt)[0];
   if (!usage && app.reason) {
     console.warn('Claude capacity:', app.reason.message);
-    return { effort: 'Medium', left: null, detail: "Can't read Claude's figures", reset: '' };
+    return { effort: 'Medium', used: null, detail: "Can't read Claude's figures", reset: '' };
   }
   return usage && now - usage.takenAt < WEEK ? advise(usage, now) : null;
 }
