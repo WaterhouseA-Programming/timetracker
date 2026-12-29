@@ -221,6 +221,10 @@ details[open]>summary .idea-head::before{transform:rotate(90deg)}
 .idea-add textarea{flex:1;min-width:0;field-sizing:content;max-height:12em;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:inherit;font-size:calc(12px * var(--fs,1));line-height:1.4;outline:none;resize:none}
 .idea-add textarea:focus{border-color:var(--accent)}
 .idea-add .btn{padding:7px 10px;font-size:calc(11px * var(--fs,1));white-space:nowrap}
+.idea-done{margin-top:10px}
+.idea-done>summary{display:inline-block;list-style:none;padding:5px 10px;border:1px solid var(--border);border-radius:6px;font-size:calc(11px * var(--fs,1));font-weight:600;color:var(--muted2);cursor:pointer}
+.idea-done>summary:hover,.idea-done[open]>summary{border-color:var(--border-hover);color:var(--text)}
+.idea-done[open]>summary{margin-bottom:8px}
 .idea-finished>summary{padding:10px 2px;font-size:calc(12px * var(--fs,1));color:var(--muted2)}
 .task-timer-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--p-teal);margin-right:6px;animation:pulse 1.4s ease-in-out infinite;vertical-align:middle}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
@@ -2471,7 +2475,7 @@ function startTimerFromTask(id, skipStatusMove = false) {
 }
 window.startTimerFromTask = startTimerFromTask;
 
-// itemId: a task or feedback under the idea, or nothing for the idea itself
+// itemId: a task under the idea, or nothing for the idea itself
 function startTimerFromIdea(id, itemId) {
   const idea = ideas.find(i => i.id === id); if (!idea) return;
   doStartTimer({ id: 'ideas', name: 'Ideas' }, { id: idea.id, name: idea.title }, 'Coding', itemId, idea.items?.[itemId]?.text);
@@ -2509,17 +2513,16 @@ const IDEA_STATUSES = [
 // "→ Next" steps through these; Abandoned is set from Edit and Next brings it back to Idea.
 const IDEA_CYCLE = IDEA_STATUSES.filter(s => !s.noCycle);
 
-// Tasks and feedback under an idea are stored on the idea itself, as
-// items: { [id]: { kind:'task'|'feedback', text, done, createdAt } }.
+// Tasks under an idea are stored on the idea itself, as
+// items: { [id]: { text, done, createdAt } }. Older ones also have a kind, no longer used.
 const ideaItems = idea => Object.entries(idea.items || {}).map(([id, i]) => ({ id, ...i }))
   .sort((a, b) => a.done - b.done || a.createdAt - b.createdAt);
 
 // An idea's notes and items as plain text, for Copy and for converting to a task
 const ideaDetail = idea => [idea.notes, ideaItems(idea).map(i =>
-  `${i.done ? '☑' : '☐'} ${i.kind === 'task' ? '' : '💬 '}${i.text}`).join('\n')].filter(Boolean).join('\n\n');
+  `${i.done ? '☑' : '☐'} ${i.text}`).join('\n')].filter(Boolean).join('\n\n');
 
-let ideaAddKind = 'feedback'; // what Enter adds: whichever was added last
-const ideaDrafts = {};        // text typed under an idea but not added yet
+const ideaDrafts = {}; // text typed under an idea but not added yet
 
 function renderIdeas() {
   const el = document.getElementById('ideas-content');
@@ -2549,7 +2552,7 @@ function renderIdeas() {
 
   const itemHtml = (idea, i) => `<div class="idea-item${i.done?' done':''}" data-id="${i.id}">
     <input type="checkbox" aria-label="Done"${i.done?' checked':''} onchange="tickIdeaItem('${idea.id}','${i.id}',this.checked)">
-    <div class="idea-text">${i.kind==='task'?'':'💬 '}${esc(i.text)}</div>
+    <div class="idea-text">${esc(i.text)}</div>
     ${secs[i.id] ? `<span class="idea-item-time">${fmtDur(secs[i.id])}</span>` : ''}
     <div class="task-actions" style="flex-wrap:nowrap">
       ${timerBtn(idea.id, i.id)}
@@ -2561,14 +2564,13 @@ function renderIdeas() {
 
   const card = idea => {
     const st = IDEA_STATUSES.find(s=>s.id===idea.status) || IDEA_STATUSES[0];
-    const items = ideaItems(idea), done = items.filter(i => i.done).length;
+    const items = ideaItems(idea), todo = items.filter(i => !i.done), done = items.filter(i => i.done);
     const meta = [
-      items.length > done && `${items.length - done} open`,
-      done && `${done} done`,
+      todo.length && `${todo.length} open`,
+      done.length && `${done.length} done`,
       idea.notes && 'notes',
       secs[idea.id] && fmtDur(secs[idea.id]),
     ].filter(Boolean).join(' · ');
-    const add = (kind, label) => `<button class="btn ${kind===ideaAddKind?'btn-primary':'btn-ghost'}" onclick="addIdeaItem('${idea.id}','${kind}')">+ ${label}</button>`;
     return `<details class="idea-card" data-id="${idea.id}"${open.has(idea.id)?' open':''} style="border-left:3px solid ${st.color}">
       <summary><div class="idea-head">
         <div class="idea-main">
@@ -2588,11 +2590,15 @@ function renderIdeas() {
           <button class="task-act-btn copy-btn" data-copy="${esc([idea.title, ideaDetail(idea)].filter(Boolean).join('\n\n'))}" onclick="copyText(this)" title="Copy">⎘</button>
           <button class="task-act-btn" style="margin-left:auto" onclick="removeIdea('${idea.id}')">✕</button>
         </div>
-        ${items.map(i => itemHtml(idea, i)).join('')}
+        ${todo.map(i => itemHtml(idea, i)).join('')}
         <div class="idea-add">
-          <textarea data-id="${idea.id}" rows="1" placeholder="Add an idea, feedback or a task…" autocorrect="on" autocapitalize="sentences" onkeydown="ideaAddKey(event,'${idea.id}')">${esc(ideaDrafts[idea.id])}</textarea>
-          ${add('feedback','Idea / feedback')}${add('task','Task')}
+          <textarea data-id="${idea.id}" rows="1" placeholder="Add a task…" autocorrect="on" autocapitalize="sentences" onkeydown="ideaAddKey(event,'${idea.id}')">${esc(ideaDrafts[idea.id])}</textarea>
+          <button class="btn btn-primary" onclick="addIdeaItem('${idea.id}')">+ Add</button>
         </div>
+        ${done.length?`<details class="idea-done" data-id="done-${idea.id}"${open.has(`done-${idea.id}`)?' open':''}>
+          <summary>✓ ${done.length} completed</summary>
+          ${done.map(i => itemHtml(idea, i)).join('')}
+        </details>`:''}
       </div>
     </details>`;
   };
@@ -2614,7 +2620,7 @@ function renderIdeas() {
 }
 window.renderIdeas = renderIdeas;
 
-// ── Tasks and feedback under an idea ─────────────────────────────────────────
+// ── Tasks under an idea ──────────────────────────────────────────────────────
 // Writes only the fields given, so two devices can change the same idea at once.
 function saveIdeaItem(id, itemId, patch) {
   const { doc, updateDoc } = _fs;
@@ -2622,22 +2628,21 @@ function saveIdeaItem(id, itemId, patch) {
     Object.entries(patch).map(([k, v]) => [`items.${itemId}.${k}`, v])));
 }
 
-async function addIdeaItem(id, kind) {
+async function addIdeaItem(id) {
   const q = document.querySelector(`.idea-add textarea[data-id="${id}"]`);
   const text = q.value.trim();
   q.focus(); // ready for the next one
   if (!text) return;
   q.value = '';
-  ideaAddKind = kind;
   const { collection, doc } = _fs;
-  await saveIdeaItem(id, doc(collection(db,'ideas')).id, { kind, text, done:false, createdAt: Date.now() });
+  await saveIdeaItem(id, doc(collection(db,'ideas')).id, { text, done:false, createdAt: Date.now() });
 }
 window.addIdeaItem = addIdeaItem;
 
 window.ideaAddKey = function(e, id) {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  addIdeaItem(id, ideaAddKind);
+  addIdeaItem(id);
 };
 
 window.tickIdeaItem = async function(id, itemId, done) {
@@ -2657,13 +2662,6 @@ window.openIdeaItemModal = function(id, itemId) {
     `<div class="form-field">
        <label for="m-item-text">Text</label>
        <textarea id="m-item-text" rows="6" autocorrect="on" autocapitalize="sentences"></textarea>
-     </div>
-     <div class="form-field">
-       <label for="m-item-kind">Type</label>
-       <select id="m-item-kind">
-         <option value="feedback">Idea / feedback</option>
-         <option value="task"${item.kind==='task'?' selected':''}>Task</option>
-       </select>
      </div>`,
     `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
      <button class="btn btn-primary" onclick="doEditIdeaItem('${id}','${itemId}')">Save</button>`);
@@ -2674,9 +2672,8 @@ window.openIdeaItemModal = function(id, itemId) {
 
 window.doEditIdeaItem = async function(id, itemId) {
   const text = document.getElementById('m-item-text').value.trim(); if (!text) return;
-  const kind = document.getElementById('m-item-kind').value;
   closeModal();
-  await saveIdeaItem(id, itemId, { text, kind });
+  await saveIdeaItem(id, itemId, { text });
 };
 
 function ideaModalBody(idea) {

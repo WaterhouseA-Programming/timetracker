@@ -48,7 +48,7 @@ Just push to master. The CI does the rest.
 - `projects` — name, customerId
 - `tasks` — title, status, customerId, customerName, projectId, projectName, createdAt, inProgressAt, notes
 - `entries` — time log entries (desktop only); time on something under an idea also has itemId, itemText
-- `ideas` — title, notes, status, createdAt, items (map of id → kind `task`/`feedback`, text, done, createdAt)
+- `ideas` — title, notes, status, createdAt, items (map of id → text, done, createdAt; older ones also have an unused kind)
 - `proposals` — title, customerId, customerName, value, notes, status, createdAt
 - `settings/app` — rates, contact details, invoice prefix, budget alerts (desktop only)
 - `settings/brand` — logo, colour, font, layout, company/VAT/payment details (desktop only)

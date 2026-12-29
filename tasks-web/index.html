@@ -353,6 +353,10 @@ details:not([open])>summary .idea-title{display:-webkit-box;-webkit-box-orient:v
 .idea-add textarea{flex:1 1 100%;min-width:0;field-sizing:content;max-height:12em;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:inherit;font-size:calc(13px * var(--fs,1));line-height:1.4;outline:none;resize:none}
 .idea-add textarea:focus{border-color:var(--accent)}
 .idea-add .btn{flex:1;justify-content:center;min-height:36px}
+.idea-done{margin-top:10px}
+.idea-done>summary{display:flex;align-items:center;justify-content:center;list-style:none;min-height:36px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface3);font-size:calc(11px * var(--fs,1));font-weight:600;color:var(--text2);cursor:pointer}
+.idea-done>summary::-webkit-details-marker{display:none}
+.idea-done[open]>summary{margin-bottom:8px;color:var(--text)}
 .idea-finished>summary{padding:10px 2px;font-size:calc(12px * var(--fs,1));color:var(--text2)}
 
 /* ── Quick-action bar (visible below toolbar) ── */
@@ -728,7 +732,7 @@ details:not([open])>summary .idea-title{display:-webkit-box;-webkit-box-orient:v
   </div>
 </div>
 
-<!-- Edit a task or feedback under an idea -->
+<!-- Edit a task under an idea -->
 <div class="overlay" id="idea-item-overlay" style="display:none" onclick="closeIdeaItemForm(event)">
   <div class="modal" onclick="event.stopPropagation()">
     <div class="modal-handle"></div>
@@ -736,13 +740,6 @@ details:not([open])>summary .idea-title{display:-webkit-box;-webkit-box-orient:v
     <div class="field">
       <label for="m-item-text">Text</label>
       <textarea id="m-item-text" rows="6" autocorrect="on" autocapitalize="sentences"></textarea>
-    </div>
-    <div class="field">
-      <label for="m-item-kind">Type</label>
-      <select id="m-item-kind">
-        <option value="feedback">Idea / feedback</option>
-        <option value="task">Task</option>
-      </select>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeIdeaItemForm()">Cancel</button>
@@ -2079,17 +2076,16 @@ const IDEA_STATUSES = [
 // "→ Next" steps through these; Abandoned is set from Edit and Next brings it back to Idea.
 const IDEA_CYCLE = IDEA_STATUSES.filter(s => !s.noCycle);
 
-// Tasks and feedback under an idea are stored on the idea itself, as
-// items: { [id]: { kind:'task'|'feedback', text, done, createdAt } }.
+// Tasks under an idea are stored on the idea itself, as
+// items: { [id]: { text, done, createdAt } }. Older ones also have a kind, no longer used.
 const ideaItems = idea => Object.entries(idea.items || {}).map(([id, i]) => ({ id, ...i }))
   .sort((a, b) => a.done - b.done || a.createdAt - b.createdAt);
 
 // An idea's notes and items as plain text, for Copy and for converting to a task
 const ideaDetail = idea => [idea.notes, ideaItems(idea).map(i =>
-  `${i.done ? '☑' : '☐'} ${i.kind === 'task' ? '' : '💬 '}${i.text}`).join('\n')].filter(Boolean).join('\n\n');
+  `${i.done ? '☑' : '☐'} ${i.text}`).join('\n')].filter(Boolean).join('\n\n');
 
-let ideaAddKind = 'feedback'; // what Enter adds: whichever was added last
-const ideaDrafts = {};        // text typed under an idea but not added yet
+const ideaDrafts = {}; // text typed under an idea but not added yet
 
 function renderIdeas() {
   const el = document.getElementById('ideas-list');
@@ -2108,20 +2104,19 @@ function renderIdeas() {
 
   const itemHtml = (idea, i) => `<div class="idea-item${i.done?' done':''}">
     <label><input type="checkbox" aria-label="Done"${i.done?' checked':''} onchange="tickIdeaItem('${idea.id}','${i.id}',this.checked)"></label>
-    <div class="idea-text">${i.kind==='task'?'':'💬 '}${esc(i.text)}</div>
+    <div class="idea-text">${esc(i.text)}</div>
     <button class="idea-btn" onclick="openIdeaItemForm('${idea.id}','${i.id}')" title="Edit" aria-label="Edit">✎</button>
     <button class="idea-btn" onclick="removeIdeaItem('${idea.id}','${i.id}')" title="Delete" aria-label="Delete">✕</button>
   </div>`;
 
   const card = idea => {
     const st = IDEA_STATUSES.find(s=>s.id===idea.status) || IDEA_STATUSES[0];
-    const items = ideaItems(idea), done = items.filter(i => i.done).length;
+    const items = ideaItems(idea), todo = items.filter(i => !i.done), done = items.filter(i => i.done);
     const meta = [
-      items.length > done && `${items.length - done} open`,
-      done && `${done} done`,
+      todo.length && `${todo.length} open`,
+      done.length && `${done.length} done`,
       idea.notes && 'notes',
     ].filter(Boolean).join(' · ');
-    const add = (kind, label) => `<button class="btn btn-sm ${kind===ideaAddKind?'btn-primary':'btn-ghost'}" onclick="addIdeaItem('${idea.id}','${kind}')">+ ${label}</button>`;
     return `<details class="idea-card" data-id="${idea.id}"${open.has(idea.id)?' open':''} style="border-left:3px solid ${st.color}">
       <summary><div class="idea-head">
         <div style="flex:1;min-width:0">
@@ -2138,11 +2133,15 @@ function renderIdeas() {
         <button class="idea-btn" onclick="copyText(this)" data-copy="${esc([idea.title, ideaDetail(idea)].filter(Boolean).join('\n\n'))}" title="Copy">⎘</button>
         <button class="idea-btn" onclick="removeIdea('${idea.id}')" title="Delete">✕</button>
       </div>
-      ${items.map(i => itemHtml(idea, i)).join('')}
+      ${todo.map(i => itemHtml(idea, i)).join('')}
       <div class="idea-add">
-        <textarea data-id="${idea.id}" rows="2" placeholder="Add an idea, feedback or a task…" autocorrect="on" autocapitalize="sentences" enterkeyhint="send" onkeydown="ideaAddKey(event,'${idea.id}')">${esc(ideaDrafts[idea.id])}</textarea>
-        ${add('feedback','Idea / feedback')}${add('task','Task')}
+        <textarea data-id="${idea.id}" rows="2" placeholder="Add a task…" autocorrect="on" autocapitalize="sentences" enterkeyhint="send" onkeydown="ideaAddKey(event,'${idea.id}')">${esc(ideaDrafts[idea.id])}</textarea>
+        <button class="btn btn-sm btn-primary" onclick="addIdeaItem('${idea.id}')">+ Add</button>
       </div>
+      ${done.length?`<details class="idea-done" data-id="done-${idea.id}"${open.has(`done-${idea.id}`)?' open':''}>
+        <summary>✓ ${done.length} completed</summary>
+        ${done.map(i => itemHtml(idea, i)).join('')}
+      </details>`:''}
     </details>`;
   };
 
@@ -2162,27 +2161,26 @@ function renderIdeas() {
   }
 }
 
-// ── Tasks and feedback under an idea ──────────────────────────────────────────
+// ── Tasks under an idea ───────────────────────────────────────────────────────
 // Writes only the fields given, so two devices can change the same idea at once.
 function saveIdeaItem(id, itemId, patch) {
   return updateDoc(doc(db,'ideas',id), Object.fromEntries(
     Object.entries(patch).map(([k, v]) => [`items.${itemId}.${k}`, v])));
 }
 
-window.addIdeaItem = async function(id, kind) {
+window.addIdeaItem = async function(id) {
   const q = document.querySelector(`.idea-add textarea[data-id="${id}"]`);
   const text = q.value.trim();
   q.focus(); // ready for the next one
   if (!text) return;
   q.value = '';
-  ideaAddKind = kind;
-  await saveIdeaItem(id, doc(collection(db,'ideas')).id, { kind, text, done:false, createdAt: Date.now() });
+  await saveIdeaItem(id, doc(collection(db,'ideas')).id, { text, done:false, createdAt: Date.now() });
 };
 
 window.ideaAddKey = function(e, id) {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  window.addIdeaItem(id, ideaAddKind);
+  window.addIdeaItem(id);
 };
 
 window.tickIdeaItem = (id, itemId, done) => saveIdeaItem(id, itemId, { done });
@@ -2197,7 +2195,6 @@ window.openIdeaItemForm = function(id, itemId) {
   const item = ideas.find(i=>i.id===id)?.items?.[itemId]; if (!item) return;
   editingIdeaItem = [id, itemId];
   document.getElementById('m-item-text').value = item.text;
-  document.getElementById('m-item-kind').value = item.kind;
   document.getElementById('idea-item-overlay').style.display = 'flex';
   setTimeout(() => document.getElementById('m-item-text').focus(), 50);
 };
@@ -2207,9 +2204,8 @@ window.closeIdeaItemForm = function(e) {
 };
 window.saveIdeaItemForm = async function() {
   const text = document.getElementById('m-item-text').value.trim(); if (!text) return;
-  const kind = document.getElementById('m-item-kind').value;
   document.getElementById('idea-item-overlay').style.display = 'none';
-  await saveIdeaItem(...editingIdeaItem, { text, kind });
+  await saveIdeaItem(...editingIdeaItem, { text });
 };
 
 window.openIdeasPanel = function() {
