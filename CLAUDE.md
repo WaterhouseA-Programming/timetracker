@@ -42,11 +42,15 @@ The auto-updater uses `setFeedURL` in `src/main.js` pointing to GitHub Pages (`p
 
 Just push to master. The CI does the rest.
 
+## Claude connector
+
+`claude-connector/` is a local MCP server that lets Claude Code on this PC use to-dos and ideas (setup in its README). It has its own `claude@` login, which `firestore.rules` limits: no deleting, and no time, proposals, invoices or settings. Rules are published by hand in the Firebase console.
+
 ## Firestore collections
 
 - `customers` — name
 - `projects` — name, customerId
-- `tasks` — title, status, customerId, customerName, projectId, projectName, createdAt, inProgressAt, notes
+- `tasks` — title, status, customerId, customerName, projectId, projectName, createdAt, inProgressAt, notes, claude (`queued` = switched on for Claude, `check` = Claude has finished)
 - `entries` — time log entries (desktop only); time on something under an idea also has itemId, itemText
 - `ideas` — title, notes, status, createdAt, items (map of id → text, done, createdAt; older ones also have an unused kind)
 - `proposals` — title, customerId, customerName, value, notes, status, createdAt

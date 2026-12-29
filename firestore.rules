@@ -27,20 +27,30 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Stronger alternative to signedIn(). Swap the calls below to use it.
+    // Claude's own login (see claude-connector/) can read and change to-dos and
+    // ideas, but never delete anything or see time, proposals, invoices or
+    // settings. It is recognised by its email, which has to start with claude@
+    function isClaude() {
+      return request.auth.token.get('email', '').matches('claude@.*');
+    }
+    function isPerson() {
+      return signedIn() && !isClaude();
+    }
+
+    // Stronger alternative to signedIn(). Swap it into isPerson() to use it.
     // function isOwner() {
     //   return request.auth != null
     //          && request.auth.uid in ['PASTE_YOUR_UID_HERE'];
     // }
 
-    match /customers/{doc} { allow read, write: if signedIn(); }
-    match /projects/{doc}  { allow read, write: if signedIn(); }
-    match /tasks/{doc}     { allow read, write: if signedIn(); }
-    match /entries/{doc}   { allow read, write: if signedIn(); }
-    match /ideas/{doc}     { allow read, write: if signedIn(); }
-    match /proposals/{doc} { allow read, write: if signedIn(); }
-    match /invoices/{doc}  { allow read, write: if signedIn(); }
-    match /settings/{doc}  { allow read, write: if signedIn(); }
+    match /customers/{doc} { allow read: if signedIn(); allow write: if isPerson(); }
+    match /projects/{doc}  { allow read: if signedIn(); allow write: if isPerson(); }
+    match /tasks/{doc}     { allow read, create, update: if signedIn(); allow delete: if isPerson(); }
+    match /entries/{doc}   { allow read, write: if isPerson(); }
+    match /ideas/{doc}     { allow read, create, update: if signedIn(); allow delete: if isPerson(); }
+    match /proposals/{doc} { allow read, write: if isPerson(); }
+    match /invoices/{doc}  { allow read, write: if isPerson(); }
+    match /settings/{doc}  { allow read, write: if isPerson(); }
 
     // Anything not named above is denied, including future collections added by
     // mistake. Add an explicit match block when you add a real collection.
