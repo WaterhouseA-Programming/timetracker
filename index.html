@@ -192,6 +192,7 @@ main{padding:14px 14px 96px;max-width:900px;margin:0 auto}
 /* ── Dependencies ── */
 .card.blocked{border-color:color-mix(in srgb, var(--red) 30%, var(--border))}
 .blocked-badge{display:inline-block;max-width:calc(100% - 9px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:top;margin:2px 0 6px 9px;font-size:calc(10px * var(--fs,1));font-weight:600;color:var(--red);padding:2px 7px;border-radius:4px;background:color-mix(in srgb, var(--red) 8%, transparent);border:1px solid color-mix(in srgb, var(--red) 22%, transparent)}
+.claude-badge{margin:2px 0 6px 9px;font-size:calc(11px * var(--fs,1));font-weight:600;color:var(--accent)}
 .dep-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .dep-chips:empty{display:none}
 .dep-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:4px 4px 4px 11px;border-radius:16px;background:var(--surface2);border:1px solid var(--border);font-size:calc(12px * var(--fs,1))}
@@ -1270,6 +1271,7 @@ function cardHtml(t) {
       ${prioBadge || '<span></span>'}
     </div>
     ${blockers.length?`<div class="blocked-badge">⛔ Waiting on ${blockers.length>1?blockers.length+' tasks':esc(blockers[0].title)}</div>`:''}
+    ${t.claude==='check'&&!done?`<div class="claude-badge">🤖 Claude is done. Please check</div>`:''}
     <div class="card-meta">${esc(t.customerName||'')} › ${esc(t.projectName||'')}${t.recurrence?` <span style="color:var(--accent);font-weight:600">· 🔁 ${t.recurrence==='monthly'?'Monthly':'Weekly'}</span>`:''}</div>
     ${t.notes?`<div class="card-note" style="font-size:calc(12px * var(--fs,1));color:var(--text2);white-space:pre-wrap;margin:4px 0 2px;padding-left:7px;border-left:2px solid var(--border)">${esc(t.notes)}</div>`:''}
     <div class="card-actions">
@@ -1277,6 +1279,7 @@ function cardHtml(t) {
         ${STATUSES.map(s=>`<option value="${s.id}"${s.id===t.status?' selected':''}>${s.label}</option>`).join('')}
       </select>
       <button class="card-btn${t.notes?' advance':''}" onclick="openNoteModal('${t.id}')">📝 Note</button>
+      ${!done?`<button class="card-btn${t.claude==='queued'?' advance':''}" aria-pressed="${t.claude==='queued'}" onclick="toggleForClaude('${t.id}')" title="${t.claude==='check'?'Give it back to Claude. Add a note first saying what to change':'Let Claude do this when you ask it to work through your to-dos'}">🤖 ${t.claude==='check'?'Send back':'For Claude'}</button>`:''}
       <button class="card-btn" onclick="openEditModalById('${esc(t.id)}')">✎ Edit</button>
       <button class="card-btn" data-copy="${esc(t.notes ? t.title+'\n'+t.notes : t.title)}" onclick="copyText(this)" title="Copy title and notes">⎘</button>
       <button class="card-btn del" onclick="removeTask('${t.id}')">✕</button>
@@ -1316,6 +1319,10 @@ window.advance = async (id, status) => {
     });
   }
 };
+// A to-do's claude field: 'queued' = switched on for Claude, 'check' = Claude has finished
+// and it needs looking at, empty = not for Claude. claude-connector/ reads and sets it too.
+window.toggleForClaude = (id) =>
+  updateDoc(doc(db,'tasks',id), { claude: taskById(id)?.claude === 'queued' ? '' : 'queued' });
 window.removeTask = async (id) => { await deleteDoc(doc(db,'tasks',id)); };
 
 let _dragTaskId = null;
