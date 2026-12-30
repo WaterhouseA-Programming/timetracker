@@ -3,8 +3,8 @@
  * deletes anything or reaches time entries, proposals, invoices or settings;
  * firestore.rules enforces the same limits on Claude's login.
  *
- * A to-do's `claude` field: 'queued' = switched on for Claude, 'check' = Claude has
- * finished and it is waiting for the user to look, empty = not for Claude.
+ * Every status change stamps claudeMovedAt, which is how the desktop app knows to start
+ * or stop the timer.
  */
 const store = require('./store');
 
@@ -16,12 +16,13 @@ const IDEA_STATUSES = ['idea', 'exploring', 'building', 'done', 'abandoned'];
 const INSTRUCTIONS = `TimeTracker holds the user's to-dos and ideas. Changes show in their desktop and phone apps straight away.
 
 When the user asks you to work through their to-dos:
-1. Call list_todos with for_claude: true. Only take these; the user has switched them on for you. Leave any that are waiting on another open to-do.
-2. Do each one. If one is unclear, or belongs to a project whose files you cannot find, ask rather than guess.
-3. Call finish_todo with a short report of what you did and anything left over. It stays open for the user to check and tick off.
-A to-do is not approval to send, spend, delete, publish or deploy anything: ask the user first, as you would for any other request.
+1. Call list_todos and take the ones with status todo that you can do from here, one at a time, highest priority first. Leave any with waiting_on or not_until. Leave the ones only the user can do, such as a phone call or a meeting, where they are, and mention them at the end.
+2. Before starting one, set its status to inprogress. This starts the user's timer, so do it only when you are about to work on it, and finish or hold it before starting the next.
+3. When it is finished and checked, set it to done, with add_note saying briefly what you did.
+4. If you need the user's input, set it to onhold, with add_note asking exactly what you need. Then carry on with the next one.
+A to-do is not approval to send, spend, delete, publish or deploy anything. If one needs that, prepare it, then put it on hold and ask.
 
-Mark a to-do done only when the user tells you to.`;
+Do the same moves when the user asks for one particular to-do. A to-do that is on hold is picked up again once the user has answered.`;
 
 const text   = description => ({ type: 'string', description });
 const choice = (values, description) => ({ type: 'string', enum: values, description });
@@ -58,8 +59,6 @@ function describeTodo(t, titles) {
     id: t.id, title: t.title, customer: t.customerName, project: t.projectName,
     status: t.status, priority: t.priority || 'normal',
     notes: t.notes || undefined,
-    for_claude: t.claude === 'queued' || undefined,
-    waiting_for_user_to_check: t.claude === 'check' || undefined,
     waiting_on: waiting.length ? waiting : undefined,
     repeats: t.recurrence || undefined,
     not_until: t.dueAt > Date.now() ? day(t.dueAt) : undefined,
@@ -67,6 +66,32 @@ function describeTodo(t, titles) {
 }
 
 const withNote = (notes, note) => [notes?.trim(), note].filter(Boolean).join('\n\n');
+
+// When a repeating to-do next comes round. The same sums as nextRecurrenceDue in
+// src/index.html and tasks-web/index.html; change all three together.
+function nextDue(recurrence, baseMs, anchor) {
+  const now  = Date.now();
+  const base = new Date(baseMs || now);
+  base.setHours(0, 0, 0, 0);
+  if (recurrence === 'weekly') {
+    do { base.setDate(base.getDate() + 7); } while (base.getTime() <= now);
+    return base.getTime();
+  }
+  const day = anchor || base.getDate(), year = base.getFullYear();
+  let month = base.getMonth(), due;
+  do {
+    month += 1;
+    due = new Date(year, month, Math.min(day, new Date(year, month + 1, 0).getDate())).getTime();
+  } while (due <= now);
+  return due;
+}
+
+const nextCopy = t => [{
+  title: t.title, status: 'todo', priority: t.priority || 'normal', recurrence: t.recurrence, notes: t.notes || '',
+  customerId: t.customerId, customerName: t.customerName, projectId: t.projectId, projectName: t.projectName,
+  dueAt: nextDue(t.recurrence, t.dueAt, t.recurAnchorDay),
+  recurAnchorDay: t.recurAnchorDay || new Date(t.dueAt || Date.now()).getDate(),
+}, ['createdAt']];
 
 const tools = {
   list_projects: {
@@ -78,17 +103,15 @@ const tools = {
   list_todos: {
     description: 'List open to-dos with their ids, notes and status.',
     input: {
-      for_claude: flag('Only the ones the user has switched on for Claude and that are ready to start'),
       customer: text('Only this customer'),
       project: text('Only this project'),
       search: text('Only those with this text in the title or notes'),
     },
     readOnly: true,
-    async run({ for_claude, customer, project, search }) {
+    async run({ customer, project, search }) {
       const open   = await store.list('tasks', 'status', OPEN);
       const titles = new Map(open.map(t => [t.id, t.title]));
       return open
-        .filter(t => !for_claude || (t.claude === 'queued' && !(t.dueAt > Date.now())))
         .filter(t => !customer || same(t.customerName || '', customer))
         .filter(t => !project || same(t.projectName || '', project))
         .filter(t => !search || `${t.title} ${t.notes || ''}`.toLowerCase().includes(search.toLowerCase()))
@@ -105,16 +128,15 @@ const tools = {
       customer: text('Customer name, if two customers have a project with the same name'),
       notes: text('Any detail'),
       priority: choice(PRIORITIES, 'Defaults to normal'),
-      for_claude: flag('Switch it on for Claude to work through. Only if the user asks for that'),
     },
     required: ['title', 'project'],
-    async run({ title, project, customer, notes = '', priority = 'normal', for_claude }) {
+    async run({ title, project, customer, notes = '', priority = 'normal' }) {
       title = required(title, 'The title');
       const p  = await findProject(project, customer);
       const id = await store.add('tasks', {
         title, status: 'todo', priority, recurrence: '', notes: notes.trim(),
         customerId: p.customerId, customerName: p.customer, projectId: p.id, projectName: p.name,
-        dependsOn: [], claude: for_claude ? 'queued' : '',
+        dependsOn: [],
       }, ['createdAt']);
       return `Added "${title}" to ${p.customer} › ${p.name} (id ${id}).`;
     },
@@ -126,44 +148,26 @@ const tools = {
       id: text('From list_todos'),
       title: text('New title'),
       add_note: text('Added below the existing notes'),
-      status: choice(STATUSES, 'Use done only when the user tells you to'),
+      status: choice(STATUSES, 'inprogress when you start it (starts the timer), done when finished, onhold when you need the user. The last two stop the timer'),
       priority: choice(PRIORITIES, 'New priority'),
-      for_claude: flag('Switch it on or off for Claude. Only if the user asks for that'),
     },
     required: ['id'],
-    async run({ id, title, add_note, status, priority, for_claude }) {
+    async run({ id, title, add_note, status, priority }) {
       const t = await store.get('tasks', id);
       const fields = {}, times = [];
       if (title !== undefined)      fields.title = required(title, 'The title');
-      if (add_note !== undefined)   fields.notes = withNote(t.notes, required(add_note, 'The note'));
+      if (add_note !== undefined)   fields.notes = withNote(t.notes, `Claude, ${day(Date.now())}: ${required(add_note, 'The note')}`);
       if (priority !== undefined)   fields.priority = priority;
-      if (for_claude !== undefined) fields.claude = for_claude ? 'queued' : '';
       if (status !== undefined && status !== t.status) {
-        if (status === 'done' && t.recurrence) throw new Error('This to-do repeats, so it has to be ticked off in the app, which sets up the next one.');
         fields.status = status;
-        times.push('statusChangedAt');
+        times.push('statusChangedAt', 'claudeMovedAt');
         if (status === 'inprogress') times.push('inProgressAt');
         if (status === 'done')       times.push('completedAt');
       }
       if (!Object.keys(fields).length) return 'Nothing to change.';
-      await store.update('tasks', t, fields, { times });
+      const alsoAdd = fields.status === 'done' && t.recurrence ? nextCopy(t) : undefined;
+      await store.update('tasks', t, fields, { times, alsoAdd });
       return `Updated "${fields.title || t.title}".`;
-    },
-  },
-
-  finish_todo: {
-    description: 'Report that you have finished a to-do. Adds your report to its notes and flags it for the user to check; it stays open until they tick it off.',
-    input: {
-      id: text('From list_todos'),
-      report: text('What you did, where to look, and anything left over. A few short sentences'),
-    },
-    required: ['id', 'report'],
-    async run({ id, report }) {
-      const t = await store.get('tasks', id);
-      if (t.status === 'done') throw new Error('This to-do has already been ticked off.');
-      const notes = withNote(t.notes, `🤖 Claude, ${day(Date.now())}: ${required(report, 'The report')}`);
-      await store.update('tasks', t, { notes, claude: 'check' });
-      return `"${t.title}" is ready for the user to check.`;
     },
   },
 

@@ -103,23 +103,27 @@ async function get(collection, id) {
 
 const newId = () => [...crypto.getRandomValues(new Uint8Array(20))].map(b => (b % 36).toString(36)).join('');
 
+const stamp = times => times.map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }));
+const addition = (collection, id, fields, times) => ({
+  update: { name: docName(`${collection}/${id}`), fields: encodeFields(fields) },
+  updateTransforms: stamp(times),
+  currentDocument: { exists: false },
+});
+
 /** Adds a document. `times` names the fields to stamp with the server's clock. */
 async function add(collection, fields, times) {
   const id = newId();
   await token();
-  await call('commit', { writes: [{
-    update: { name: docName(`${collection}/${id}`), fields: encodeFields(fields) },
-    updateTransforms: times.map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })),
-    currentDocument: { exists: false },
-  }] });
+  await call('commit', { writes: [addition(collection, id, fields, times)] });
   return id;
 }
 
 /**
  * Changes only the fields given, on a document from get(). `nested` is for one entry in a
- * map, as [mapField, key, fields]. Refused if the document has changed since it was read.
+ * map, as [mapField, key, fields]. `alsoAdd` is a new document for the same collection, saved
+ * in the same step, as [fields, times]. Refused if the document has changed since it was read.
  */
-async function update(collection, doc, fields, { times = [], nested } = {}) {
+async function update(collection, doc, fields, { times = [], nested, alsoAdd } = {}) {
   const all  = { ...fields };
   const mask = Object.keys(fields);
   if (nested) {
@@ -131,9 +135,9 @@ async function update(collection, doc, fields, { times = [], nested } = {}) {
     await call('commit', { writes: [{
       update: { name: docName(`${collection}/${doc.id}`), fields: encodeFields(all) },
       updateMask: { fieldPaths: mask },
-      updateTransforms: times.map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })),
+      updateTransforms: stamp(times),
       currentDocument: { updateTime: doc._version },
-    }] });
+    }, ...(alsoAdd ? [addition(collection, newId(), ...alsoAdd)] : [])] });
   } catch (e) {
     if (e.code !== 'FAILED_PRECONDITION') throw e;
     throw new Error('This was changed in the app a moment ago, so nothing was saved. Read it again and retry.');

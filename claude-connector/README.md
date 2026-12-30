@@ -16,6 +16,6 @@ New Claude sessions then have it. To cut Claude off, disable its user in Firebas
 ## Using it
 
 - "Add a to-do for Smith's website: fix the contact form."
-- "Work through my to-dos." Claude takes only the ones with **For Claude** switched on, writes what it did in the notes, and leaves each one for you to check and mark done. If it isn't right, press **Send back**.
+- "Work through my to-dos." Claude moves each one to In Progress as it starts, then to Done with a note of what it did. If it needs you, it moves it to On Hold with a question in the notes. Answer there, move it back to To Do, and ask again.
 
-A repeating to-do has to be switched on again each time it comes round.
+The timer starts and stops with those moves, as long as the desktop app is open.

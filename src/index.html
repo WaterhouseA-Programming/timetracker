@@ -246,7 +246,6 @@ details[open]>summary .idea-head::before{transform:rotate(90deg)}
 .task-card-blocked{border-color:#ff475740!important}
 .task-priority-badge{font-size:calc(9px * var(--fs,1));font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:1px 5px;border-radius:3px;white-space:nowrap;flex-shrink:0}
 .task-blocked-badge{display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:top;font-size:calc(9px * var(--fs,1));font-weight:600;color:var(--red);padding:2px 6px;border-radius:3px;background:rgba(255,71,87,.08);border:1px solid rgba(255,71,87,.2);margin-bottom:6px}
-.claude-badge{font-size:calc(10px * var(--fs,1));font-weight:600;color:var(--accent);margin-bottom:6px}
 .dep-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
 .dep-chips:empty{display:none}
 .dep-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 4px 4px 9px;border-radius:14px;background:var(--surface2);border:1px solid var(--border);font-size:calc(11px * var(--fs,1))}
@@ -1115,9 +1114,11 @@ function subscribeAll() {
   });
 
   onSnapshot(collection(db,'tasks'), snap => {
+    const before = taskMap;
     tasks = snap.docs.map(d => ({ id:d.id, ...d.data() }));
     taskMap = Object.fromEntries(tasks.map(t => [t.id, t]));
     renderTasks();
+    tasks.forEach(t => { if (before[t.id]) followClaude(before[t.id], t); });
     if (Object.values(activeTimers).some(t => t.taskId)) updateTimerBanner(); // keep banner column select in sync
   });
 
@@ -2025,7 +2026,6 @@ function taskCardHtml(t) {
       ${showPrio?`<span class="task-priority-badge" style="background:color-mix(in srgb, ${prio.color} 14%, transparent);color:${prio.color};border:1px solid color-mix(in srgb, ${prio.color} 30%, transparent)">${prio.label}</span>`:'<span></span>'}
     </div>
     ${isBlocked?`<div class="task-blocked-badge" title="${esc(blockers.map(b=>taskMap[b].title).join(', '))}">⛔ Waiting on ${blockers.length>1?blockers.length+' tasks':esc(taskMap[blockers[0]].title)}</div>`:''}
-    ${t.claude==='check'&&!done?`<div class="claude-badge">🤖 Claude is done. Please check</div>`:''}
     <div class="task-meta">${esc(t.customerName||'')} › ${esc(t.projectName||'')}${t.recurrence?` <span style="color:var(--accent);font-weight:600">· 🔁 ${t.recurrence==='monthly'?'Monthly':'Weekly'}</span>`:''}</div>
     ${t.notes?`<div class="task-note" style="font-size:calc(11px * var(--fs,1));color:var(--muted2);white-space:pre-wrap;margin:4px 0 2px;padding-left:7px;border-left:2px solid var(--border)">${esc(t.notes)}</div>`:''}
     <div class="task-actions">
@@ -2035,7 +2035,6 @@ function taskCardHtml(t) {
       </select>
       ${!done?`<button class="task-act-btn" onclick="openLogTimeModal('${t.id}')">⏱ Log</button>`:''}
       <button class="task-act-btn${t.notes?' advance':''}" onclick="openNoteModal('${t.id}')" title="${t.notes?'Edit note':'Add note'}">📝 Note</button>
-      ${!done?`<button class="task-act-btn${t.claude==='queued'?' advance':''}" aria-pressed="${t.claude==='queued'}" onclick="toggleForClaude('${t.id}')" title="${t.claude==='check'?'Give it back to Claude. Add a note first saying what to change':'Let Claude do this when you ask it to work through your to-dos'}">🤖 ${t.claude==='check'?'Send back':'For Claude'}</button>`:''}
       <button class="task-act-btn" onclick="openEditTaskModal('${t.id}')" title="Edit task">✎</button>
       <button class="task-act-btn copy-btn" data-title="${esc(t.notes ? t.title+'\n'+t.notes : t.title)}" onclick="copyTaskTitle(this)" title="Copy title and notes">⎘</button>
       <button class="task-act-btn" style="margin-left:auto" onclick="removeTask('${t.id}')">✕</button>
@@ -2457,20 +2456,25 @@ window.taskDragOver = taskDragOver;
 window.taskDragLeave = taskDragLeave;
 window.taskDrop = taskDrop;
 
-// A to-do's claude field: 'queued' = switched on for Claude, 'check' = Claude has finished
-// and it needs looking at, empty = not for Claude. claude-connector/ reads and sets it too.
-window.toggleForClaude = async function(id) {
-  if (!db || !taskMap[id]) return;
-  const { doc, updateDoc } = _fs;
-  await updateDoc(doc(db,'tasks',id), { claude: taskMap[id].claude === 'queued' ? '' : 'queued' });
-};
-
 async function removeTask(id) {
   if (!db) return;
   const { doc, deleteDoc } = _fs;
   await deleteDoc(doc(db,'tasks',id));
 }
 window.removeTask = removeTask;
+
+// Claude moves tasks from outside the app (claude-connector/), stamping claudeMovedAt each
+// time. Its time is captured the same way as yours: the timer runs while a task is In Progress.
+function followClaude(was, t) {
+  const movedAt = t.claudeMovedAt?.toMillis();
+  if (!movedAt || movedAt === was.claudeMovedAt?.toMillis()) return;
+  if (t.status === 'inprogress') {
+    doStartTimer({ id: t.customerId, name: t.customerName }, { id: t.projectId, name: t.projectName }, 'Coding', t.id, t.title);
+  } else {
+    const running = Object.values(activeTimers).find(x => x.taskId === t.id);
+    if (running) doStopTimer(running.key);
+  }
+}
 
 function startTimerFromTask(id, skipStatusMove = false) {
   const t = taskMap[id]; if (!t) return;

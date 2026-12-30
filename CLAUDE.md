@@ -50,7 +50,7 @@ Just push to master. The CI does the rest.
 
 - `customers` — name
 - `projects` — name, customerId
-- `tasks` — title, status, customerId, customerName, projectId, projectName, createdAt, inProgressAt, notes, claude (`queued` = switched on for Claude, `check` = Claude has finished)
+- `tasks` — title, status, customerId, customerName, projectId, projectName, createdAt, inProgressAt, notes, claudeMovedAt (set when Claude changes the status, so the desktop app starts or stops the timer)
 - `entries` — time log entries (desktop only); time on something under an idea also has itemId, itemText
 - `ideas` — title, notes, status, createdAt, items (map of id → text, done, createdAt; older ones also have an unused kind)
 - `proposals` — title, customerId, customerName, value, notes, status, createdAt
